@@ -2,6 +2,12 @@ import { existsSync, readdirSync, statSync, watch } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { TaskDefinition } from "../types.ts";
 
+/** パスを監視し、変更のたびに listener を呼ぶ関数（既定は node:fs の watch） */
+export type WatchPath = (
+  path: string,
+  listener: () => void,
+) => { close(): void };
+
 /** glob パターンから前の既存ディレクトリを探す */
 function findFirstExistingDirectory(input: string, root: string): string {
   // 入力を root 基準の絶対パスに解決
@@ -91,15 +97,16 @@ export function startWatch(
   paths: string[],
   callback: () => Promise<void>,
   debounceMs = 100,
+  watchFn: WatchPath = watch,
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
-  const watchers = new Map<string, ReturnType<typeof watch>>();
+  const watchers = new Map<string, ReturnType<WatchPath>>();
 
   const watchPath = (p: string) => {
     // 既に監視中なら何もしない
     if (watchers.has(p)) return;
 
-    const watcher = watch(p, () => {
+    const watcher = watchFn(p, () => {
       // 親ディレクトリがディレクトリの場合、サブディレクトリ一覧を更新
       try {
         const stats = statSync(p);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createTaskContext, KILL_GRACE_MS } from "../../src/runtime/context.ts";
 import {
@@ -7,6 +7,7 @@ import {
   makeServiceTask,
   useTempDir,
   waitForAbort,
+  waitUntil,
 } from "../support/sandbox.ts";
 
 describe("createTaskContext", () => {
@@ -58,18 +59,19 @@ describeIfPosix("ctx.runCompose", () => {
       abortSignal: controller.signal,
     });
 
+    let innerStarted = false;
     let innerAborted = false;
     const inner = makeServiceTask("inner", async (innerCtx) => {
       innerCtx.signal.addEventListener("abort", () => {
         innerAborted = true;
       });
+      innerStarted = true;
       await waitForAbort(innerCtx.signal);
     });
 
     const composePromise = ctx.runCompose([[inner]]);
 
-    // ready 未指定なので起動直後に ready。少し待ってから外側の abortSignal を abort する。
-    await new Promise((r) => setTimeout(r, 50));
+    await waitUntil(() => innerStarted);
     controller.abort();
 
     await composePromise; // throw しない
@@ -84,7 +86,7 @@ describeIfPosix("ctx.cmd の停止処理", () => {
     writeFileSync(
       resolve(tmp.path, "ignores-sigterm.ts"),
       `process.on("SIGTERM", () => {});
-console.log("started");
+require("node:fs").writeFileSync("started", "");
 setInterval(() => {}, 1 << 30);
 `,
     );
@@ -97,8 +99,8 @@ setInterval(() => {}, 1 << 30);
     });
 
     const promise = ctx.cmd("bun", ["ignores-sigterm.ts"]);
-    // 子プロセスが起動して SIGTERM ハンドラを登録するまで少し待ってから abort する
-    await new Promise((r) => setTimeout(r, 300));
+    // 子プロセスが SIGTERM ハンドラを登録し終えてから abort する
+    await waitUntil(() => existsSync(resolve(tmp.path, "started")));
     const start = Date.now();
     controller.abort();
 
@@ -127,8 +129,8 @@ process.kill(process.pid, "SIGKILL");
   test("abort 由来の終了は resolve される（reject しない）", async () => {
     writeFileSync(
       resolve(tmp.path, "forever.ts"),
-      `console.log("started");
-process.on("SIGTERM", () => { process.exit(143); });
+      `process.on("SIGTERM", () => { process.exit(143); });
+require("node:fs").writeFileSync("started", "");
 setInterval(() => {}, 1 << 30);
 `,
     );
@@ -140,7 +142,7 @@ setInterval(() => {}, 1 << 30);
     });
 
     const promise = ctx.cmd("bun", ["forever.ts"]);
-    await new Promise((r) => setTimeout(r, 300));
+    await waitUntil(() => existsSync(resolve(tmp.path, "started")));
     controller.abort();
     await expect(promise).resolves.toBeUndefined();
   }, 5000);
