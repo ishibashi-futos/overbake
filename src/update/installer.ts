@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
+  mkdtempSync,
   readdirSync,
   renameSync,
   rmSync,
@@ -12,10 +14,21 @@ import type { FetchLike } from "./fetch.ts";
 /** 旧バイナリの退避ファイル名に付ける接尾辞（`bake.exe.old-1234`）。 */
 const BACKUP_SUFFIX = ".old-";
 
+/** ダウンロード元として許可する GitHub ホスト一覧 */
+export const DEFAULT_ALLOWED_DOWNLOAD_HOSTS = [
+  "github.com",
+  "objects.githubusercontent.com",
+  "release-assets.githubusercontent.com",
+] as const;
+
 /** テスト用に差し替え可能な依存。既定は実行環境の値。 */
 export interface InstallDeps {
   fetch: FetchLike;
   platform: NodeJS.Platform;
+  /** ダウンロードしたバイナリの期待 SHA-256（64桁の16進文字列）。必須。 */
+  expectedSha256: string;
+  /** 許可するダウンロード元ホスト一覧（既定: GitHub 公式ドメイン） */
+  allowedHosts: readonly string[];
 }
 
 /**
@@ -92,11 +105,56 @@ function replaceBinary(
   removeQuietly(backup);
 }
 
+/** ダウンロード URL が HTTPS かつ許可されたホストであることを検証する。 */
+export function validateDownloadUrl(
+  downloadUrl: string,
+  allowedHosts: readonly string[] = DEFAULT_ALLOWED_DOWNLOAD_HOSTS,
+): void {
+  let parsed: URL;
+  try {
+    parsed = new URL(downloadUrl);
+  } catch {
+    throw new CliError(`不正なダウンロード URL です: ${downloadUrl}`, 1);
+  }
+
+  if (parsed.protocol !== "https:") {
+    throw new CliError(
+      `安全でないプロトコルは許可されていません: ${parsed.protocol}`,
+      1,
+    );
+  }
+
+  if (!allowedHosts.includes(parsed.hostname)) {
+    throw new CliError(
+      `許可されていないダウンロード元ホストです: ${parsed.hostname}`,
+      1,
+    );
+  }
+}
+
+/** バイト列の SHA-256 ダイジェストを検証し、不一致なら CliError(1) を投げる。 */
+export function verifySha256(bytes: Uint8Array, expectedSha256: string): void {
+  if (!/^[0-9a-f]{64}$/i.test(expectedSha256)) {
+    throw new CliError(
+      "チェックサム情報が不正または不足しているため更新を中止しました",
+      1,
+    );
+  }
+  const actual = createHash("sha256").update(bytes).digest("hex");
+  if (actual.toLowerCase() !== expectedSha256.toLowerCase()) {
+    throw new CliError(
+      `バイナリのチェックサム検証に失敗しました (期待: ${expectedSha256.toLowerCase()}, 実際: ${actual})`,
+      1,
+    );
+  }
+}
+
 /**
- * downloadUrl からバイナリを取得し、targetPath を置換する。
+ * downloadUrl からバイナリを取得し、SHA-256 を検証した上で targetPath を置換する。
  *
- * 一時ファイルは targetPath と同一ディレクトリに作成する（rename はファイルシステムを
- * またぐと原子的でなくなる/EXDEV になるため）。
+ * 一時ディレクトリは targetPath と同一ディレクトリに `mkdtempSync` で作成する
+ * （rename はファイルシステムをまたぐと原子的でなくなる/EXDEV になるため、かつ予測可能な
+ * 一時ファイル名によるシンボリックリンク攻撃を防ぐため）。
  */
 export async function installBinary(
   downloadUrl: string,
@@ -105,10 +163,20 @@ export async function installBinary(
 ): Promise<void> {
   const fetchImpl = deps.fetch ?? fetch;
   const platform = deps.platform ?? process.platform;
-  const tmpPath = join(dirname(targetPath), `.bake-update-${process.pid}.tmp`);
+  const allowedHosts = deps.allowedHosts ?? DEFAULT_ALLOWED_DOWNLOAD_HOSTS;
+  const expectedSha256 = deps.expectedSha256 ?? "";
+
+  validateDownloadUrl(downloadUrl, allowedHosts);
+  if (!/^[0-9a-f]{64}$/i.test(expectedSha256)) {
+    throw new CliError(
+      "チェックサム情報が不正または不足しているため更新を中止しました",
+      1,
+    );
+  }
 
   removeStaleBackups(targetPath);
 
+  let tmpDir: string | undefined;
   try {
     let response: Response;
     try {
@@ -129,9 +197,13 @@ export async function installBinary(
       );
     }
 
-    await Bun.write(tmpPath, await response.arrayBuffer());
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    verifySha256(bytes, expectedSha256);
 
     try {
+      tmpDir = mkdtempSync(join(dirname(targetPath), ".bake-update-"));
+      const tmpPath = join(tmpDir, "bake.tmp");
+      await Bun.write(tmpPath, bytes);
       chmodSync(tmpPath, 0o755);
       replaceBinary(tmpPath, targetPath, platform);
     } catch (error) {
@@ -146,7 +218,9 @@ export async function installBinary(
       throw error;
     }
   } finally {
-    // 成功時は rename 済みで tmpPath は存在しない。失敗時の後始末。
-    removeQuietly(tmpPath);
+    // 失敗時・成功時ともに専用の一時ディレクトリごと後始末する。
+    if (tmpDir !== undefined) {
+      removeQuietly(tmpDir);
+    }
   }
 }

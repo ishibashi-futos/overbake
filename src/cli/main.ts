@@ -13,6 +13,7 @@ import {
   stopAllDaemons,
   stopDaemon,
 } from "../daemon/control.ts";
+import { isValidDaemonLogPath } from "../daemon/paths.ts";
 import {
   DAEMON_LOG_ENV,
   resolveRotationConfig,
@@ -40,6 +41,7 @@ import {
   CircularDependencyError,
   DuplicateDefaultTaskError,
   TaskNotFoundError,
+  UntrustedBakefileError,
   WildcardNoMatchError,
 } from "../shared/errors.ts";
 import { renderGraph } from "../ui/graph.ts";
@@ -241,7 +243,9 @@ export async function main(args: string[]): Promise<void> {
     // 切り詰めはここで行うのが唯一安全なタイミングになる。
     const daemonLog = process.env[DAEMON_LOG_ENV];
     if (daemonLog) {
-      startLogRotation(daemonLog, resolveRotationConfig());
+      if (isValidDaemonLogPath(daemonLog)) {
+        startLogRotation(daemonLog, resolveRotationConfig());
+      }
       // ctx.cmd は process.env をそのまま子へ渡すため、残したままだとタスクから起動した
       // bake が同じログに対して 2 つ目の監視タイマーを張り、退避処理が競合する。
       delete process.env[DAEMON_LOG_ENV];
@@ -443,6 +447,7 @@ export async function main(args: string[]): Promise<void> {
     } else if (
       // 設計 §11.3: 設定エラー（Bakefile 不在・未定義タスク・循環依存など）は exit 2
       error instanceof BakefileNotFoundError ||
+      error instanceof UntrustedBakefileError ||
       error instanceof DuplicateDefaultTaskError ||
       error instanceof WildcardNoMatchError ||
       error instanceof TaskNotFoundError ||

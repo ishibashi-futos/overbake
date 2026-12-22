@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 
 /** Bakefile ルート直下に作られる作業ディレクトリ */
 export const OVERBAKE_DIR = ".overbake";
@@ -51,4 +51,19 @@ export function stateFile(root: string, taskName: string): string {
 export function ensureDaemonDirs(root: string): void {
   mkdirSync(logsDir(root), { recursive: true });
   mkdirSync(daemonsDir(root), { recursive: true });
+}
+
+/**
+ * `OVERBAKE_DAEMON_LOG` として渡されたパスが `.overbake/logs/<name>.log` の形式か検証する。
+ * 外部から任意のファイルパスを環境変数で渡されて truncate してしまう事故を防ぐ。
+ */
+export function isValidDaemonLogPath(logPath: string): boolean {
+  const resolved = resolve(logPath);
+  const logsParent = dirname(resolved);
+  const overbakeParent = dirname(logsParent);
+  return (
+    basename(logsParent) === "logs" &&
+    basename(overbakeParent) === OVERBAKE_DIR &&
+    basename(resolved).endsWith(".log")
+  );
 }

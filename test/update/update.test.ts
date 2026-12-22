@@ -9,12 +9,24 @@ import { useConsoleCapture } from "../support/sandbox.ts";
 // 現在の実行プラットフォームに対応するアセット名（テストを環境非依存にする）。
 const ASSET = resolveAssetName();
 
-function release(tagName: string, withAsset = true): LatestRelease {
+const DUMMY_SHA256 = "a".repeat(64);
+
+function release(
+  tagName: string,
+  withAsset = true,
+  digest: string | null = DUMMY_SHA256,
+): LatestRelease {
   return {
     tagName,
     version: tagName.replace(/^v/, ""),
     assets: withAsset
-      ? [{ name: ASSET, browserDownloadUrl: `https://example.com/${ASSET}` }]
+      ? [
+          {
+            name: ASSET,
+            browserDownloadUrl: `https://github.com/ishibashi-futos/overbake/releases/download/${tagName}/${ASSET}`,
+            ...(digest !== null ? { digest } : {}),
+          },
+        ]
       : [],
   };
 }
@@ -22,18 +34,22 @@ function release(tagName: string, withAsset = true): LatestRelease {
 interface InstallCall {
   url: string;
   target: string;
+  expectedSha256?: string;
 }
 
 function makeDeps(
   rel: LatestRelease,
   calls: InstallCall[],
+  overrides: Partial<UpdateDeps> = {},
 ): Partial<UpdateDeps> {
   return {
     fetchLatestRelease: async () => rel,
-    installBinary: async (url, target) => {
-      calls.push({ url, target });
+    installBinary: async (url, target, deps) => {
+      calls.push({ url, target, expectedSha256: deps?.expectedSha256 });
     },
     currentBinaryPath: () => "/fake/path/bake",
+    isStandalone: () => true,
+    ...overrides,
   };
 }
 
@@ -73,8 +89,53 @@ describe("runUpdate", () => {
 
     expect(code).toBe(0);
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.url).toBe(`https://example.com/${ASSET}`);
+    expect(calls[0]?.url).toBe(
+      `https://github.com/ishibashi-futos/overbake/releases/download/v9.9.9/${ASSET}`,
+    );
     expect(calls[0]?.target).toBe("/fake/path/bake");
+    expect(calls[0]?.expectedSha256).toBe(DUMMY_SHA256);
+  });
+
+  test("rejects self-update when not running as a standalone binary", async () => {
+    const calls: InstallCall[] = [];
+    await expect(
+      runUpdate(
+        { check: false, force: false },
+        makeDeps(release("v9.9.9"), calls, { isStandalone: () => false }),
+      ),
+    ).rejects.toThrow("スタンドアロンバイナリ");
+    expect(calls).toHaveLength(0);
+  });
+
+  test("resolves sha256 from checksums.txt when asset digest is absent", async () => {
+    const calls: InstallCall[] = [];
+    const rel = release("v9.9.9", true, null);
+    rel.assets.push({
+      name: "checksums.txt",
+      browserDownloadUrl:
+        "https://github.com/ishibashi-futos/overbake/releases/download/v9.9.9/checksums.txt",
+    });
+
+    const code = await runUpdate(
+      { check: false, force: false },
+      makeDeps(rel, calls, {
+        fetch: async () => new Response(`${"b".repeat(64)}  ${ASSET}\n`),
+      }),
+    );
+
+    expect(code).toBe(0);
+    expect(calls[0]?.expectedSha256).toBe("b".repeat(64));
+  });
+
+  test("rejects update when neither digest nor checksum asset exists", async () => {
+    const calls: InstallCall[] = [];
+    await expect(
+      runUpdate(
+        { check: false, force: false },
+        makeDeps(release("v9.9.9", true, null), calls),
+      ),
+    ).rejects.toThrow("チェックサム情報がありません");
+    expect(calls).toHaveLength(0);
   });
 
   test("--force installs even when not newer", async () => {

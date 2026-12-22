@@ -39,3 +39,10 @@ export class WildcardNoMatchError extends Error {
     this.name = "WildcardNoMatchError";
   }
 }
+
+export class UntrustedBakefileError extends Error {
+  constructor(filePath: string, reason: string) {
+    super(`Untrusted Bakefile '${filePath}': ${reason}`);
+    this.name = "UntrustedBakefileError";
+  }
+}

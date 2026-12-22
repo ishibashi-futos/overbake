@@ -8,7 +8,11 @@ import {
   signalTree,
   stopDaemon,
 } from "../../src/daemon/control.ts";
-import { ensureDaemonDirs, logFile } from "../../src/daemon/paths.ts";
+import {
+  ensureDaemonDirs,
+  isValidDaemonLogPath,
+  logFile,
+} from "../../src/daemon/paths.ts";
 import {
   createRecord,
   readRecord,
@@ -163,5 +167,14 @@ describe("signalTree", () => {
   // 0 以下の PID にシグナルを送ると PID 1 や全プロセスへ届いてしまうため必ず拒否する
   test.each([0, -1, -1000, 2.5])("signalTree(%s) は送信せず false", (pid) => {
     expect(signalTree(pid, "SIGTERM")).toBe(false);
+  });
+});
+
+describe("isValidDaemonLogPath", () => {
+  test(".overbake/logs/*.log のみ許可する", () => {
+    expect(isValidDaemonLogPath("/repo/.overbake/logs/dev.log")).toBe(true);
+    expect(isValidDaemonLogPath("/etc/passwd")).toBe(false);
+    expect(isValidDaemonLogPath("/repo/.overbake/logs/dev.txt")).toBe(false);
+    expect(isValidDaemonLogPath("/repo/logs/dev.log")).toBe(false);
   });
 });

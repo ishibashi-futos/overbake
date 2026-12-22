@@ -32,6 +32,19 @@ describe("createTaskContext", () => {
     controller.abort();
     expect(ctx.signal.aborted).toBe(true);
   });
+
+  test("ctx.rm はプロジェクトルート外へのパストラバーサルを拒否する", async () => {
+    const ctx = createTaskContext({ name: "t", root: tmp.path });
+    await expect(ctx.rm("../outside", { force: true })).rejects.toThrow(
+      "inside project root",
+    );
+    await expect(ctx.rm("/tmp/outside", { force: true })).rejects.toThrow(
+      "inside project root",
+    );
+    await expect(ctx.rm(".", { recursive: true })).rejects.toThrow(
+      "inside project root",
+    );
+  });
 });
 
 describeIfPosix("ctx.runCompose", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   readdirSync,
@@ -12,8 +13,15 @@ import type { FetchLike } from "../../src/update/fetch.ts";
 import { installBinary } from "../../src/update/installer.ts";
 import { useTempDir } from "../support/sandbox.ts";
 
+const GITHUB_URL =
+  "https://github.com/ishibashi-futos/overbake/releases/download/v2.0.0/bake";
+
 function bytesFetch(text: string, status = 200): FetchLike {
   return async () => new Response(new TextEncoder().encode(text), { status });
+}
+
+function sha256Hex(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
 }
 
 describe("installBinary", () => {
@@ -23,8 +31,9 @@ describe("installBinary", () => {
     const target = join(tmp.path, "bake");
     writeFileSync(target, "old binary");
 
-    await installBinary("https://example.com/bake", target, {
+    await installBinary(GITHUB_URL, target, {
       fetch: bytesFetch("new binary v2"),
+      expectedSha256: sha256Hex("new binary v2"),
     });
 
     expect(readFileSync(target, "utf8")).toBe("new binary v2");
@@ -34,30 +43,73 @@ describe("installBinary", () => {
     const target = join(tmp.path, "bake");
     writeFileSync(target, "old");
 
-    await installBinary("https://example.com/bake", target, {
+    await installBinary(GITHUB_URL, target, {
       fetch: bytesFetch("new"),
+      expectedSha256: sha256Hex("new"),
     });
 
     expect(statSync(target).mode & 0o777).toBe(0o755);
   });
 
-  test("leaves no temp file behind on download failure", async () => {
+  test("leaves no temp directory behind on download failure", async () => {
     const target = join(tmp.path, "bake");
     writeFileSync(target, "old");
 
     try {
-      await installBinary("https://example.com/bake", target, {
+      await installBinary(GITHUB_URL, target, {
         fetch: bytesFetch("", 500),
+        expectedSha256: sha256Hex("new"),
       });
       throw new Error("expected throw");
     } catch (error) {
       expect(error).toBeInstanceOf(CliError);
     }
 
-    const leftovers = readdirSync(tmp.path).filter((f) => f.endsWith(".tmp"));
+    const leftovers = readdirSync(tmp.path).filter((f) =>
+      f.startsWith(".bake-update-"),
+    );
     expect(leftovers).toEqual([]);
     // 既存バイナリは保持される
     expect(readFileSync(target, "utf8")).toBe("old");
+  });
+
+  test("rejects when expectedSha256 is missing or mismatches", async () => {
+    const target = join(tmp.path, "bake");
+    writeFileSync(target, "old");
+
+    await expect(
+      installBinary(GITHUB_URL, target, {
+        fetch: bytesFetch("new binary"),
+      }),
+    ).rejects.toThrow(CliError);
+
+    await expect(
+      installBinary(GITHUB_URL, target, {
+        fetch: bytesFetch("tampered binary"),
+        expectedSha256: sha256Hex("expected binary"),
+      }),
+    ).rejects.toThrow("チェックサム検証に失敗");
+
+    expect(readFileSync(target, "utf8")).toBe("old");
+  });
+
+  test("rejects non-HTTPS or disallowed download hosts", async () => {
+    const target = join(tmp.path, "bake");
+    writeFileSync(target, "old");
+
+    await expect(
+      installBinary("http://github.com/ishibashi-futos/overbake/bake", target, {
+        fetch: bytesFetch("new"),
+        expectedSha256: sha256Hex("new"),
+      }),
+    ).rejects.toThrow("安全でないプロトコル");
+
+    await expect(
+      installBinary("https://evil.example.com/bake", target, {
+        fetch: bytesFetch("new"),
+        expectedSha256: sha256Hex("new"),
+      }),
+    ).rejects.toThrow("許可されていないダウンロード元ホスト");
   });
 
   // Windows 分岐は platform を注入して Unix 上でも検証する
@@ -67,8 +119,9 @@ describe("installBinary", () => {
       const target = join(tmp.path, "bake.exe");
       writeFileSync(target, "old binary");
 
-      await installBinary("https://example.com/bake.exe", target, {
+      await installBinary(`${GITHUB_URL}.exe`, target, {
         fetch: bytesFetch("new binary v2"),
+        expectedSha256: sha256Hex("new binary v2"),
         platform: "win32",
       });
 
@@ -81,8 +134,9 @@ describe("installBinary", () => {
     test("installs when the target does not exist yet", async () => {
       const target = join(tmp.path, "bake.exe");
 
-      await installBinary("https://example.com/bake.exe", target, {
+      await installBinary(`${GITHUB_URL}.exe`, target, {
         fetch: bytesFetch("fresh"),
+        expectedSha256: sha256Hex("fresh"),
         platform: "win32",
       });
 
@@ -99,8 +153,9 @@ describe("installBinary", () => {
       const other = join(tmp.path, "other.exe.old-999");
       writeFileSync(other, "not ours");
 
-      await installBinary("https://example.com/bake.exe", target, {
+      await installBinary(`${GITHUB_URL}.exe`, target, {
         fetch: bytesFetch("new binary v2"),
+        expectedSha256: sha256Hex("new binary v2"),
         platform: "win32",
       });
 

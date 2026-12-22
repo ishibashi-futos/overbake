@@ -7,6 +7,8 @@ const RELEASE_API_URL =
 export interface ReleaseAsset {
   name: string;
   browserDownloadUrl: string;
+  /** GitHub Releases API が返す sha256 ダイジェスト（"sha256:<64hex>" 形式、存在する場合） */
+  digest?: string;
 }
 
 export interface LatestRelease {
@@ -70,11 +72,24 @@ export async function fetchLatestRelease(
   const rawAssets = Array.isArray(body.assets) ? body.assets : [];
   const assets: ReleaseAsset[] = [];
   for (const asset of rawAssets) {
-    const name = (asset as { name?: unknown }).name;
-    const url = (asset as { browser_download_url?: unknown })
-      .browser_download_url;
+    const record = asset as {
+      name?: unknown;
+      browser_download_url?: unknown;
+      digest?: unknown;
+    };
+    const name = record.name;
+    const url = record.browser_download_url;
     if (typeof name === "string" && typeof url === "string") {
-      assets.push({ name, browserDownloadUrl: url });
+      const digest =
+        typeof record.digest === "string" &&
+        /^sha256:[0-9a-f]{64}$/i.test(record.digest)
+          ? record.digest.slice("sha256:".length).toLowerCase()
+          : undefined;
+      assets.push({
+        name,
+        browserDownloadUrl: url,
+        ...(digest !== undefined ? { digest } : {}),
+      });
     }
   }
 

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { rm as nodeRm } from "node:fs/promises";
-import { resolve as nodePath } from "node:path";
+import { isAbsolute, resolve as nodePath, relative } from "node:path";
 import type {
   CmdOptions,
   RmOptions,
@@ -144,7 +144,13 @@ export function createTaskContext(
       });
     },
     async rm(path: string, options: RmOptions = {}) {
-      await nodeRm(nodePath(root, path), options);
+      const resolvedRoot = nodePath(root);
+      const target = nodePath(resolvedRoot, path);
+      const rel = relative(resolvedRoot, target);
+      if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
+        throw new Error(`rm target must be inside project root: ${path}`);
+      }
+      await nodeRm(target, options);
     },
     exists(path: string): boolean {
       return existsSync(nodePath(root, path));
