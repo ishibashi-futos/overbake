@@ -802,7 +802,7 @@ describe("createTaskContext onOutput", () => {
       root: process.cwd(),
       onOutput: (text) => chunks.push(text),
     });
-    await ctx.cmd("echo", ["hello-onoutput"]);
+    await ctx.cmd("bun", ["-e", "console.log('hello-onoutput')"]);
     ctx.log("logged-line");
     const all = chunks.join("");
     expect(all).toContain("hello-onoutput");
@@ -815,7 +815,7 @@ describe("createTaskContext onOutput", () => {
       root: process.cwd(),
       onOutput: () => {},
     });
-    await expect(ctx.cmd("sh", ["-c", "exit 3"])).rejects.toThrow();
+    await expect(ctx.cmd("bun", ["-e", "process.exit(3)"])).rejects.toThrow();
   });
 });
 
@@ -841,15 +841,15 @@ describe("ctx.runEach", () => {
   }
 
   test("runs all items and prints the done message on success", async () => {
-    await makeCtx().runEach({ done: "ALL GOOD" }, ["echo", ["one"]], {
+    await makeCtx().runEach({ done: "ALL GOOD" }, ["bun", ["--version"]], {
       name: "two",
       fn: async (c) => {
-        await c.cmd("echo", ["two-ran"]);
+        await c.cmd("bun", ["--version"]);
       },
     });
     const out = writes.join("");
     expect(out).toContain("Running parent...");
-    expect(out).toContain("- echo one... ✅");
+    expect(out).toContain("- bun --version... ✅");
     expect(out).toContain("- two... ✅");
     expect(out).toContain("ALL GOOD");
   });
@@ -857,12 +857,15 @@ describe("ctx.runEach", () => {
   test("fail-fast: stops at the first failure and surfaces its output", async () => {
     let secondRan = false;
     await expect(
-      makeCtx().runEach(["sh", ["-c", "echo BOOM-OUTPUT >&2; exit 1"]], {
-        name: "second",
-        fn: () => {
-          secondRan = true;
+      makeCtx().runEach(
+        ["bun", ["-e", "console.error('BOOM-OUTPUT'); process.exit(1)"]],
+        {
+          name: "second",
+          fn: () => {
+            secondRan = true;
+          },
         },
-      }),
+      ),
     ).rejects.toThrow("runEach failed");
     expect(secondRan).toBe(false);
     const out = writes.join("");
@@ -875,8 +878,8 @@ describe("ctx.runEach", () => {
     await expect(
       makeCtx().runEach(
         { keepGoing: true },
-        ["sh", ["-c", "exit 1"]],
-        ["sh", ["-c", "exit 1"]],
+        ["bun", ["-e", "process.exit(1)"]],
+        ["bun", ["-e", "process.exit(1)"]],
         {
           name: "third",
           fn: () => {
@@ -889,7 +892,7 @@ describe("ctx.runEach", () => {
   });
 
   test("uses a default done message when none is provided", async () => {
-    await makeCtx().runEach(["echo", ["x"]]);
+    await makeCtx().runEach(["bun", ["--version"]]);
     expect(writes.join("")).toContain("✨ done (1 task(s))");
   });
 });

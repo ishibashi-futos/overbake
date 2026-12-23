@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { resolve } from "node:path";
+import { afterEach, beforeEach, describe, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { ComposeService } from "../../src/service/config.ts";
 import { resolveServiceConfig } from "../../src/service/config.ts";
 import type {
@@ -28,8 +29,7 @@ export function useTempDir(
 
   beforeEach(() => {
     state.originalCwd = process.cwd();
-    state.path = resolve("/tmp", `${prefix}-${Date.now()}-${Math.random()}`);
-    mkdirSync(state.path, { recursive: true });
+    state.path = mkdtempSync(join(tmpdir(), `${prefix}-`));
     if (options.chdir) {
       process.chdir(state.path);
     }
@@ -134,6 +134,9 @@ export function useProcessExitMock(): () => number | undefined {
  */
 export const describeIfPosix =
   process.platform === "win32" ? describe.skip : describe;
+
+/** パーミッションなど POSIX 前提の test。Windows では skip する。 */
+export const testIfPosix = test.skipIf(process.platform === "win32");
 
 /**
  * ctx.signal の abort を待って return するタスク関数用のヘルパー。

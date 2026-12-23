@@ -26,16 +26,9 @@ jobs:
           - os: ubuntu-latest
             asset: bake-linux-x64
             binary: dist/bake
-            checks: true
-          # テストは Unix 前提（chmod 0o755 や /tmp 直下の一時ディレクトリなど）のため、
-          # Windows ではビルドとアーティファクト生成のみ実行する。
-          # 更新機構の Windows 分岐は platform を注入して Unix 上で検証済み
-          # （test/update/installer.test.ts の describe("win32")）。
-          # Windows でのテスト実行対応は follow-up。
           - os: windows-latest
             asset: bake-windows-x64.exe
             binary: dist/bake.exe
-            checks: false
 
     steps: &build-steps
       - name: Checkout
@@ -50,25 +43,16 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Typecheck (bake typecheck)
-        if: matrix.checks
         run: bun src/cli/main.ts typecheck
 
       - name: Format check (bake fmt)
-        if: matrix.checks
         run: bun src/cli/main.ts fmt
 
       - name: Lint (bake lint)
-        if: matrix.checks
         run: bun src/cli/main.ts lint
 
       - name: Test (bake test)
-        if: matrix.checks
         run: bun src/cli/main.ts test
-
-      # Windows PowerShell 5.1 は Windows にしか無いため、このテストだけは Windows でも実行する。
-      - name: Test PowerShell completion — Windows
-        if: runner.os == 'Windows'
-        run: bun test test/cli/completions.powershell.integration.test.ts
 
       - name: Build (bake build) — branch push / pull request
         if: github.ref_type != 'tag'
@@ -117,7 +101,6 @@ jobs:
           - os: macos-latest
             asset: bake-darwin-arm64
             binary: dist/bake
-            checks: true
 
     steps: *build-steps
 

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { logFile, safeName, stateFile } from "../../src/daemon/paths.ts";
 import {
   claimRecord,
@@ -55,9 +56,11 @@ describe("daemon paths", () => {
   });
 
   test("ログ・状態ファイルは .overbake 配下に置かれる", () => {
-    expect(logFile(tmp.path, "dev")).toBe(`${tmp.path}/.overbake/logs/dev.log`);
+    expect(logFile(tmp.path, "dev")).toBe(
+      join(tmp.path, ".overbake", "logs", "dev.log"),
+    );
     expect(stateFile(tmp.path, "dev")).toBe(
-      `${tmp.path}/.overbake/daemons/dev.json`,
+      join(tmp.path, ".overbake", "daemons", "dev.json"),
     );
   });
 });

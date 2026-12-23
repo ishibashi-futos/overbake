@@ -165,7 +165,7 @@ task("contexted", (ctx) => {
   test("ctx.cmd executes command successfully", async () => {
     const bakefileContent = `
 task("run-cmd", async (ctx) => {
-  await ctx.cmd("echo", ["test"]);
+  await ctx.cmd("bun", ["--version"]);
 });
 `;
 

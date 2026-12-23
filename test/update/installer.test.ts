@@ -13,7 +13,7 @@ import { CliError } from "../../src/cli/error.ts";
 import type { FetchLike } from "../../src/update/fetch.ts";
 import { installBinary } from "../../src/update/installer.ts";
 import { brokenBodyResponse } from "../support/response.ts";
-import { useTempDir } from "../support/sandbox.ts";
+import { testIfPosix, useTempDir } from "../support/sandbox.ts";
 
 const GITHUB_URL =
   "https://github.com/ishibashi-futos/overbake/releases/download/v2.0.0/bake";
@@ -41,7 +41,7 @@ describe("installBinary", () => {
     expect(readFileSync(target, "utf8")).toBe("new binary v2");
   });
 
-  test("makes the installed binary executable (0o755)", async () => {
+  testIfPosix("makes the installed binary executable (0o755)", async () => {
     const target = join(tmp.path, "bake");
     writeFileSync(target, "old");
 
