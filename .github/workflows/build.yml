@@ -42,6 +42,24 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: TEMP rm retries
+        run: bun scripts/temp-rm.ts
+
+      - name: TEMP stress
+        shell: bash
+        run: |
+          stress() {
+            for i in 1 2 3 4 5 6 7 8; do bun test test/daemon/spawn.test.ts --rerun-each=100 > "$1-$i.txt" 2>&1 & done
+            wait
+            echo "STRESS $1 fail=$(cat $1-*.txt | grep -c '^(fail)') ebusy=$(cat $1-*.txt | grep -c EBUSY)"
+            rm -f $1-*.txt
+          }
+          cp test/support/sandbox.ts sandbox.after
+          cp test/support/sandbox-before.ts test/support/sandbox.ts
+          stress before
+          mv sandbox.after test/support/sandbox.ts
+          stress after
+
       - name: Typecheck (bake typecheck)
         run: bun src/cli/main.ts typecheck
 
