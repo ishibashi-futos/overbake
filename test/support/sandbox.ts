@@ -12,6 +12,22 @@ import type {
 } from "../../src/types.ts";
 
 /**
+ * ディレクトリを削除できたら true、使用中なら false を返す。
+ * Windows では、終了した子プロセスの作業ディレクトリや開いていたファイルが少し遅れて解放されるため、
+ * 呼び出し側で削除できるまで待つ（Bun の rmSync の maxRetries では EBUSY を防げなかった）。
+ */
+function removeDir(path: string): boolean {
+  if (!existsSync(path)) return true;
+  try {
+    rmSync(path, { recursive: true });
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EBUSY") return false;
+    throw error;
+  }
+}
+
+/**
  * テストごとに一時ディレクトリを作成・削除するヘルパー。
  *
  * `chdir: true` の場合は作成したディレクトリへ `process.chdir` し、
@@ -35,13 +51,10 @@ export function useTempDir(
     }
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     // テスト本体が chdir した場合に備え、常に元の作業ディレクトリへ戻す。
     process.chdir(state.originalCwd);
-    if (existsSync(state.path)) {
-      // Windows では、終了した子プロセスが開いていたファイルの解放が少し遅れて EBUSY になることがある
-      rmSync(state.path, { recursive: true, maxRetries: 10, retryDelay: 50 });
-    }
+    await waitUntil(() => removeDir(state.path));
   });
 
   return {
