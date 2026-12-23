@@ -898,6 +898,7 @@ flowchart TD
 | `bake --help <task>` | タスク詳細(deps/inputs/outputs/env を含む) |
 | `bake clean-cache` | **未実装（予定）** `.overbake/cache.json` を削除 |
 | `bake doctor` | Bakefile.ts の静的検証（タスクは実行しない） |
+| `bake glaze [path]` | `Bakefile.ts` を整形（`--check` で確認のみ）。`BUN_BE_BUN=1` で自分自身を bun の CLI として起動し、`bun fmt` に任せる |
 | `bake ps` | 起動中デーモンの一覧 |
 | `bake stop <task>` / `bake stop --all` | デーモンの停止 |
 | `bake logs <task>` | デーモンのログ表示（`-n <行数>` / `-f` 追従） |
@@ -925,7 +926,7 @@ flowchart TD
 `src/cli/main.ts` の最上位 catch 節での判定基準:
 
 - `0`: 全タスク成功
-- `1`: タスク実行失敗、および `2` に該当しないその他のエラー
+- `1`: タスク実行失敗、`glaze --check` で整形が必要、および `2` に該当しないその他のエラー
 - `2`: 設定エラー。`CliError`(明示的に exitCode 2 で throw されたもの)と、`BakefileNotFoundError`(Bakefile.ts 不在) / `UntrustedBakefileError`(Bakefile.ts の所有者・権限による拒否) / `DuplicateDefaultTaskError` / `WildcardNoMatchError` / `TaskNotFoundError`(未定義タスク参照) / `CircularDependencyError`(循環依存)
 
 SIGINT (Ctrl+C) 受信時の終了コードを制御する処理は実装されていない(`grep -rn "SIGINT" src/` の該当箇所は `task.compose` の子プロセス停止処理のみで、CLI 全体の終了コードには関与しない)。

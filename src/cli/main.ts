@@ -291,7 +291,7 @@ export async function main(args: string[]): Promise<void> {
     }
 
     if (command.type === "glaze") {
-      const exitCode = await runGlaze(command.filePath, command.check);
+      const exitCode = runGlaze(command.filePath, command.check);
       if (exitCode !== 0) {
         process.exit(exitCode);
       }

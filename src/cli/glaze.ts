@@ -1,22 +1,23 @@
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
-import { formatSource } from "../format/formatter.ts";
+import { basename, dirname, resolve } from "node:path";
+import { assertTrustedBakefile } from "../bakefile/discover.ts";
 import { CliError } from "./error.ts";
 
 /**
- * `bake glaze [<path>]` — Bakefile.ts を簡易フォーマッタで整形する。
+ * `bake glaze [<path>]` — 同梱の Bun の `bun fmt` で Bakefile.ts を整形する。
  *
  * - `path` 省略時はカレントディレクトリ直下の `Bakefile.ts` が対象（上方向探索はしない）。
  * - `check` が true のときはファイルを書き換えず、整形が必要なら 1 を返す（CI 用）。
  *
- * @returns 終了コード（0: 整形済み or 整形完了 / 1: --check で未整形 / それ以外は例外）
+ * `BUN_BE_BUN=1` を付けると、コンパイル済みの bake 自身が bun の CLI として動くため、
+ * Bun をインストールしていない環境でも使える（開発時の execPath は bun なので影響しない）。
+ *
+ * @returns 終了コード（0: 整形済み or 整形完了 / 1: --check で未整形 / 2: 構文エラーなど）
  */
-export async function runGlaze(
-  filePath: string | undefined,
-  check: boolean,
-): Promise<number> {
+export function runGlaze(filePath: string | undefined, check: boolean): number {
   const display = filePath ?? "Bakefile.ts";
-  const target = resolve(process.cwd(), display);
+  const target = resolve(display);
 
   if (!existsSync(target)) {
     if (filePath) {
@@ -27,21 +28,23 @@ export async function runGlaze(
       2,
     );
   }
+  // bun fmt はプロジェクトの JS 設定（prettier.config.mjs など）を実行するため、読み込み時と同じ確認をする
+  assertTrustedBakefile(target);
 
-  const original = await Bun.file(target).text();
-  const formatted = formatSource(original);
+  const args = ["fmt", "--no-script"];
+  // --check は「Run bun fmt」と案内するため、ファイル名だけを出す --list-different を使う
+  if (check) args.push("--list-different");
 
-  if (formatted === original) {
-    console.log(`${display} is already glazed ✨`);
-    return 0;
-  }
+  const result = spawnSync(process.execPath, [...args, basename(target)], {
+    cwd: dirname(target),
+    env: { ...process.env, BUN_BE_BUN: "1" },
+    stdio: "inherit",
+  });
+  if (result.error) throw result.error;
 
-  if (check) {
+  if (check && result.status === 1) {
     console.log(`${display} needs glazing (run \`bake glaze\`)`);
-    return 1;
   }
-
-  await Bun.write(target, formatted);
-  console.log(`glazed ${display} ✨`);
-  return 0;
+  // シグナルで終了した場合は status が null になる
+  return result.status ?? 1;
 }
