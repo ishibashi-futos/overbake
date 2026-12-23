@@ -44,10 +44,13 @@ function isPermissionError(error: unknown): boolean {
   return code === "EACCES" || code === "EPERM";
 }
 
-/** 消せなくても構わないファイルを削除する（実行中ロック・不在はいずれも無視）。 */
-function removeQuietly(path: string): void {
+/**
+ * 消せなくても構わないものを削除する（実行中ロック・不在はいずれも無視）。
+ * ディレクトリを中身ごと消すのは、呼び出し側が recursive を指定した場合だけ。
+ */
+function removeQuietly(path: string, recursive = false): void {
   try {
-    rmSync(path, { force: true });
+    rmSync(path, { force: true, recursive });
   } catch {
     // Windows では実行中のファイルを削除できない。次回の更新時に掃除する。
   }
@@ -220,7 +223,7 @@ export async function installBinary(
   } finally {
     // 失敗時・成功時ともに専用の一時ディレクトリごと後始末する。
     if (tmpDir !== undefined) {
-      removeQuietly(tmpDir);
+      removeQuietly(tmpDir, true);
     }
   }
 }
