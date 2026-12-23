@@ -27,10 +27,6 @@ jobs:
             asset: bake-linux-x64
             binary: dist/bake
             checks: true
-          - os: macos-latest
-            asset: bake-darwin-arm64
-            binary: dist/bake
-            checks: true
           # テストは Unix 前提（chmod 0o755 や /tmp 直下の一時ディレクトリなど）のため、
           # Windows ではビルドとアーティファクト生成のみ実行する。
           # 更新機構の Windows 分岐は platform を注入して Unix 上で検証済み
@@ -41,7 +37,7 @@ jobs:
             binary: dist/bake.exe
             checks: false
 
-    steps:
+    steps: &build-steps
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -103,10 +99,27 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # macOS ランナーは待ち時間が長いため、PR では実行しない（master と v* タグの push だけ）。
+  build-macos:
+    name: macos-latest
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            asset: bake-darwin-arm64
+            binary: dist/bake
+            checks: true
+
+    steps: *build-steps
+
   # tag push 専用。GitHub Release への書き込み権限はこの job だけが持つ。
   release:
     name: Attach binaries to GitHub Release
-    needs: build
+    needs: [build, build-macos]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
