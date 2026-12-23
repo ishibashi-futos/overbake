@@ -88,10 +88,11 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # macOS ランナーは待ち時間が長いため、PR では実行しない（master と v* タグの push だけ）。
+  # macOS ランナーは待ち時間が長いため、v* タグの push だけで実行する。
+  # 普段の確認は手元の Mac で行う（docs/features/self-update.md の「リリース手順」）。
   build-macos:
     name: macos-latest
-    if: github.event_name != 'pull_request'
+    if: github.ref_type == 'tag'
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read

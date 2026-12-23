@@ -9,6 +9,7 @@ import { RELEASE_ASSETS } from "../../src/update/platform.ts";
 
 // リリースワークフローと bake update が、同じ名前と順序を前提にしていることを保証する契約テスト。
 interface Job {
+  if?: string;
   needs?: string | string[];
   permissions?: Record<string, string>;
   strategy?: { matrix: { include: { asset: string }[] } };
@@ -28,6 +29,10 @@ describe("リリースの契約", () => {
       (job) => job.strategy?.matrix.include.map(({ asset }) => asset) ?? [],
     );
     expect(built.sort()).toEqual([...RELEASE_ASSETS].sort());
+  });
+
+  test("macOS のビルドはタグの push だけで実行する", () => {
+    expect(jobs["build-macos"]?.if).toBe("github.ref_type == 'tag'");
   });
 
   test("署名ファイルの名前が bake update の対象と一致する", () => {
