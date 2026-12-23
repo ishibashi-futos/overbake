@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildPlan, executePlan } from "../../src/runtime/executor.ts";
+import { readTextIfExists } from "../../src/shared/read-text.ts";
 import {
   describeIfPosix,
   useTempDir,
@@ -27,10 +28,6 @@ const SIGINT_RACE_STARTUP_TIMEOUT_MS = 15000;
  * 失敗する」ことを避ける。
  */
 const SIGINT_RACE_SETTLE_MS = 400;
-
-function readIfExists(path: string): string | null {
-  return existsSync(path) ? readFileSync(path, "utf-8") : null;
-}
 
 /**
  * `bake <args>` を実プロセスとして spawn する（node:child_process.spawn、detached: true で
@@ -143,7 +140,9 @@ task.compose("dev", db, api);
       const apiStartFile = resolve(tmp.path, "api-start.txt");
 
       const apiStartAt = Number(await waitForFile(apiStartFile, 5000));
-      const dbReadyAt = Number(readIfExists(resolve(tmp.path, "db-ready.txt")));
+      const dbReadyAt = Number(
+        readTextIfExists(resolve(tmp.path, "db-ready.txt")),
+      );
       expect(dbReadyAt).toBeGreaterThan(0);
       expect(apiStartAt).toBeGreaterThanOrEqual(dbReadyAt);
 
@@ -174,7 +173,7 @@ setInterval(() => {}, 1 << 30);
       const runPromise = executePlan(plan, { noColor: true });
 
       const countFile = resolve(tmp.path, "retry-count.txt");
-      await waitUntil(() => readIfExists(countFile) === "3", 5000);
+      await waitUntil(() => readTextIfExists(countFile) === "3", 5000);
 
       process.emit("SIGINT", "SIGINT" as NodeJS.Signals);
       await runPromise; // throw しない（retry を使い切る前に ready になったので成功扱い）

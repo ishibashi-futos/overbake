@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ComposeService } from "../../src/service/config.ts";
 import { resolveServiceConfig } from "../../src/service/config.ts";
+import { readTextIfExists } from "../../src/shared/read-text.ts";
 import type {
   ServiceConfig,
   ServiceDefinition,
@@ -191,7 +192,7 @@ export async function waitForFile(
 ): Promise<string> {
   let text = "";
   await waitUntil(() => {
-    text = existsSync(path) ? readFileSync(path, "utf-8") : "";
+    text = readTextIfExists(path) ?? "";
     return text.search(expected) !== -1;
   }, timeoutMs);
   return text;
