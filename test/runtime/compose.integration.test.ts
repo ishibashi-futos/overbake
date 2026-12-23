@@ -3,7 +3,12 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildPlan, executePlan } from "../../src/runtime/executor.ts";
-import { describeIfPosix, useTempDir, waitUntil } from "../support/sandbox.ts";
+import {
+  describeIfPosix,
+  useTempDir,
+  waitForFile,
+  waitUntil,
+} from "../support/sandbox.ts";
 
 const MAIN = resolve(import.meta.dir, "../../src/cli/main.ts");
 
@@ -136,10 +141,9 @@ task.compose("dev", db, api);
       const composePromise = executePlan(plan, { noColor: true });
 
       const apiStartFile = resolve(tmp.path, "api-start.txt");
-      await waitUntil(() => existsSync(apiStartFile), 5000);
 
+      const apiStartAt = Number(await waitForFile(apiStartFile, 5000));
       const dbReadyAt = Number(readIfExists(resolve(tmp.path, "db-ready.txt")));
-      const apiStartAt = Number(readIfExists(apiStartFile));
       expect(dbReadyAt).toBeGreaterThan(0);
       expect(apiStartAt).toBeGreaterThanOrEqual(dbReadyAt);
 
