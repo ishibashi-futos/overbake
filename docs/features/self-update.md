@@ -29,16 +29,44 @@ bake update --force  # 同一/新しいバージョンでも再インストー�
 
 1. ダウンロード URL が HTTPS で、ホストが `github.com` / `objects.githubusercontent.com` /
    `release-assets.githubusercontent.com` のいずれかである（リダイレクト先のホストは確認しません）
-2. 期待する SHA-256 を取得できる。次の順に探します
-   1. GitHub Releases API がアセットごとに返す `digest`
-   2. 同じリリースに添付された `<アセット名>.sha256`、`checksums.txt`、`SHA256SUMS`、`SHA256SUMS.txt`
-3. ダウンロードした内容の SHA-256 が期待値と一致する
+2. リリースに添付された `bake.sigstore.json`（署名付きの来歴。[artifact attestation](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations)）が、
+   このリポジトリの `.github/workflows/build.yml` を**そのリリースのタグで**実行して署名されたものである
+3. ダウンロードした内容の SHA-256 が、来歴に記録された自分のプラットフォーム向けの値と一致する
 
-`digest` は [GitHub がアップロード時に自動計算する値](https://github.blog/changelog/2025-06-03-releases-now-expose-digests-for-release-assets/)
-なので、リリース側でチェックサムファイルを用意する必要はありません。
+GitHub Release の配布ファイルを差し替えても、CI の署名は作れないため更新されません。
+署名者にタグを含めて照合するので、古いバージョンの正規のファイルを新しいリリースに見せかけることもできません。
 
-この検証で分かるのは、ダウンロード中の破損や差し替えです。期待値も同じ GitHub Release から取得するため、
-リリース自体が改ざんされた場合は検出できません。v0.2.0 以前の `bake update` はこの検証を行いません。
+防げないのは、リポジトリに `v*` タグを push できる権限を奪われ、CI で不正なコードをビルドされた場合です。
+
+### 署名の信頼の起点
+
+検証は [Sigstore](https://docs.sigstore.dev/) の公式ライブラリで行います。`gh` は不要で、GitHub 以外への通信もしません。
+信頼の起点（認証局と透明性ログの公開鍵）は、[sigstore/root-signing](https://github.com/sigstore/root-signing/blob/main/targets/trusted_root.json) の写しを
+`src/update/trusted-root.json` としてバイナリへ埋め込みます。
+
+Sigstore が鍵を切り替えると、古い `bake` は新しい署名を検証できず、更新を中止します。
+その場合は下の「手動で検証する」の手順で確認し、入れ直してください。鍵の切り替えが告知されたら、
+切り替え前に `trusted-root.json` を更新したバージョンをリリースします。
+
+### 手動で検証する
+
+[GitHub CLI](https://cli.github.com/) があれば、`bake update` を使わずに確認できます。
+
+```bash
+gh attestation verify ./bake-linux-x64 --repo ishibashi-futos/overbake \
+  --signer-workflow ishibashi-futos/overbake/.github/workflows/build.yml
+```
+
+### 対応するバージョン
+
+| 更新前の `bake` | 検証する内容 |
+|---|---|
+| v0.2.0 以前 | なし |
+| v0.3.0 | GitHub が返す SHA-256 との一致だけ |
+| v0.3.0 より後 | 上記の署名と SHA-256 |
+
+v0.3.0 以前からもそのまま更新できます。v0.3.0 以前のリリースには署名がないため、
+それより後の `bake update` は、それらを最新として取得しても更新しません。
 
 ## 置き換え方式
 
@@ -64,7 +92,7 @@ bake update --force  # 同一/新しいバージョンでも再インストー�
 ## 終了コード / エラー時の挙動
 
 - ネットワーク失敗・リリース未公開・アセット欠落: `exitCode = 1`
-- 期待する SHA-256 がない・取得できない・一致しない、または許可していないダウンロード元: `exitCode = 1`
+- 署名がない・取得できない・検証できない、SHA-256 が一致しない、または許可していないダウンロード元: `exitCode = 1`
 - 非対応プラットフォーム: `exitCode = 2`
 - `bun src/cli/main.ts update` のように、単体バイナリ以外から実行した場合: `exitCode = 2`
   （`process.execPath` が Bun 本体を指すため、置き換えを拒否します。`--check` は使えます）
@@ -95,7 +123,27 @@ URL は認証情報を含むことがあるため表示しません。
 
 ## リリース側の仕組み
 
-`v*` タグを push すると `.github/workflows/build.yml` が起動し、linux/x64・darwin/arm64・win32/x64 の
-3 プラットフォーム分のバイナリをビルドして GitHub Release に添付します。ここで使うアセット名は
-`src/update/platform.ts` の `ASSET_LINUX_X64` / `ASSET_DARWIN_ARM64` / `ASSET_WINDOWS_X64` と
-一致させる必要があります。
+`v*` タグを push すると `.github/workflows/build.yml` が次の順に実行します。
+
+1. linux/x64・darwin/arm64・win32/x64 の 3 プラットフォーム分をビルドする
+2. 3 つのバイナリに対する来歴に署名し、`bake.sigstore.json` として保存する
+3. `scripts/verify-release.ts` で、`bake update` と同じ検証に通ることを確かめる
+4. 配布ファイルを揃えた GitHub Release の**下書き**を作る
+
+途中で失敗すると下書きは作られず、利用者には影響しません。
+
+アセット名は `src/update/platform.ts` の `RELEASE_ASSETS`、署名ファイル名とワークフローのパスは
+`src/update/attestation.ts` の定数と一致させる必要があり、`test/contract/release.test.ts` が検証します。
+
+### リリース手順
+
+リポジトリでは [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases) を有効にして使います。
+公開した時点でタグと配布ファイルが固定され、以後は追加も差し替えもできません（タイトルとノートは編集できます）。
+
+1. `package.json` の `version` を更新して master に入れ、同じバージョンのタグを push する:
+   `git tag vX.Y.Z && git push origin vX.Y.Z`
+2. CI の完了後、[Releases](https://github.com/ishibashi-futos/overbake/releases) にできた下書きのノートを編集する
+3. 下書きを公開する
+
+「Draft a new release」の画面から先に公開しないでください。配布ファイルのないリリースが固定され、
+そのバージョンは使えなくなります。CI をやり直すと下書きのノートは自動生成の内容に戻るため、ノートは CI の完了後に編集します。

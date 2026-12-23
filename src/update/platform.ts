@@ -6,6 +6,13 @@ export const ASSET_LINUX_X64 = "bake-linux-x64";
 export const ASSET_DARWIN_ARM64 = "bake-darwin-arm64";
 export const ASSET_WINDOWS_X64 = "bake-windows-x64.exe";
 
+/** リリースに添付される全バイナリのアセット名。 */
+export const RELEASE_ASSETS = [
+  ASSET_LINUX_X64,
+  ASSET_DARWIN_ARM64,
+  ASSET_WINDOWS_X64,
+] as const;
+
 /**
  * 現在のプラットフォーム/アーキテクチャに対応するリリースアセット名を返す。
  * CI マトリクス（ubuntu-latest = linux x64, macos-latest = darwin arm64,

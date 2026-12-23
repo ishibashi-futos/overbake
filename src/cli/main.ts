@@ -53,7 +53,6 @@ import {
   renderTaskNotFound,
 } from "../ui/help.ts";
 import { startTerminalTitle, titleLabel } from "../ui/title.ts";
-import { runUpdate } from "../update/update.ts";
 import { BAKE_VERSION } from "../version.ts";
 import { collectWatchPaths, startWatch } from "../watch/watcher.ts";
 import { type Flags, parseArgs } from "./args.ts";
@@ -305,6 +304,8 @@ export async function main(args: string[]): Promise<void> {
     }
 
     if (command.type === "update") {
+      // 署名検証のライブラリは大きいため、他のコマンドの起動時には読み込まない。
+      const { runUpdate } = await import("../update/update.ts");
       const exitCode = await runUpdate({
         check: command.check,
         force: command.force,

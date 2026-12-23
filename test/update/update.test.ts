@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CliError } from "../../src/cli/error.ts";
+import { ATTESTATION_ASSET } from "../../src/update/attestation.ts";
 import type { LatestRelease } from "../../src/update/github.ts";
 import { resolveAssetName } from "../../src/update/platform.ts";
 import { runUpdate, type UpdateDeps } from "../../src/update/update.ts";
@@ -14,21 +15,15 @@ const DUMMY_SHA256 = "a".repeat(64);
 
 function release(
   tagName: string,
-  withAsset = true,
-  digest: string | null = DUMMY_SHA256,
+  assetNames: string[] = [ASSET, ATTESTATION_ASSET],
 ): LatestRelease {
   return {
     tagName,
     version: tagName.replace(/^v/, ""),
-    assets: withAsset
-      ? [
-          {
-            name: ASSET,
-            browserDownloadUrl: `https://github.com/ishibashi-futos/overbake/releases/download/${tagName}/${ASSET}`,
-            ...(digest !== null ? { digest } : {}),
-          },
-        ]
-      : [],
+    assets: assetNames.map((name) => ({
+      name,
+      browserDownloadUrl: `https://github.com/ishibashi-futos/overbake/releases/download/${tagName}/${name}`,
+    })),
   };
 }
 
@@ -50,6 +45,8 @@ function makeDeps(
     },
     currentBinaryPath: () => "/fake/path/bake",
     isStandalone: () => true,
+    fetch: async (url) => new Response(`bundle from ${url}`),
+    attestedSha256: () => DUMMY_SHA256,
     ...overrides,
   };
 }
@@ -108,62 +105,63 @@ describe("runUpdate", () => {
     expect(calls).toHaveLength(0);
   });
 
-  test("resolves sha256 from checksums.txt when asset digest is absent", async () => {
+  test("verifies the attestation attached to the release being installed", async () => {
     const calls: InstallCall[] = [];
-    const rel = release("v9.9.9", true, null);
-    rel.assets.push({
-      name: "checksums.txt",
-      browserDownloadUrl:
-        "https://github.com/ishibashi-futos/overbake/releases/download/v9.9.9/checksums.txt",
-    });
-
-    const code = await runUpdate(
+    const verified: string[][] = [];
+    await runUpdate(
       { check: false, force: false },
-      makeDeps(rel, calls, {
-        fetch: async () => new Response(`${"b".repeat(64)}  ${ASSET}\n`),
+      makeDeps(release("v9.9.9"), calls, {
+        attestedSha256: (...args) => {
+          verified.push(args);
+          return "b".repeat(64);
+        },
       }),
     );
 
-    expect(code).toBe(0);
+    expect(verified).toEqual([
+      [
+        `bundle from https://github.com/ishibashi-futos/overbake/releases/download/v9.9.9/${ATTESTATION_ASSET}`,
+        "v9.9.9",
+        ASSET,
+      ],
+    ]);
     expect(calls[0]?.expectedSha256).toBe("b".repeat(64));
   });
 
-  test("reports the cause when the checksum file cannot be fetched", async () => {
+  test("installs nothing when the attestation is not trusted", async () => {
     const calls: InstallCall[] = [];
-    const rel = release("v9.9.9", true, null);
-    rel.assets.push({
-      name: "checksums.txt",
-      browserDownloadUrl:
-        "https://github.com/ishibashi-futos/overbake/releases/download/v9.9.9/checksums.txt",
-    });
-    const failures: UpdateDeps["fetch"][] = [
-      async () => {
-        throw new TypeError("ECONNRESET");
-      },
-      async () => brokenBodyResponse("ECONNRESET"),
-    ];
-
-    for (const fetch of failures) {
-      await expect(
-        runUpdate(
-          { check: false, force: false },
-          makeDeps(rel, calls, { fetch }),
-        ),
-      ).rejects.toThrow(
-        /ネットワークエラー: チェックサムファイルを取得できませんでした[\s\S]*ECONNRESET/,
-      );
-    }
+    // 既定の attestedSha256（実際の検証）に、署名ではない内容を渡す。
+    const { attestedSha256: _, ...deps } = makeDeps(release("v9.9.9"), calls);
+    await expect(
+      runUpdate({ check: false, force: false }, deps),
+    ).rejects.toThrow("署名を検証できませんでした");
     expect(calls).toHaveLength(0);
   });
 
-  test("rejects update when neither digest nor checksum asset exists", async () => {
+  test("reports the cause when the attestation cannot be fetched", async () => {
     const calls: InstallCall[] = [];
-    await expect(
-      runUpdate(
-        { check: false, force: false },
-        makeDeps(release("v9.9.9", true, null), calls),
-      ),
-    ).rejects.toThrow("チェックサム情報がありません");
+    const failures: [UpdateDeps["fetch"], RegExp][] = [
+      [
+        async () => {
+          throw new TypeError("ECONNRESET");
+        },
+        /ネットワークエラー: 署名ファイルを取得できませんでした[\s\S]*ECONNRESET/,
+      ],
+      [
+        async () => brokenBodyResponse("ECONNRESET"),
+        /ネットワークエラー: 署名ファイルを取得できませんでした[\s\S]*ECONNRESET/,
+      ],
+      [async () => new Response("", { status: 503 }), /HTTP 503/],
+    ];
+
+    for (const [fetch, message] of failures) {
+      await expect(
+        runUpdate(
+          { check: false, force: false },
+          makeDeps(release("v9.9.9"), calls, { fetch }),
+        ),
+      ).rejects.toThrow(message);
+    }
     expect(calls).toHaveLength(0);
   });
 
@@ -178,18 +176,19 @@ describe("runUpdate", () => {
     expect(calls).toHaveLength(1);
   });
 
-  test("throws CliError(1) when the release lacks the platform asset", async () => {
+  test.each([
+    [ASSET, [ATTESTATION_ASSET]],
+    [ATTESTATION_ASSET, [ASSET]],
+  ])("throws CliError(1) when the release lacks %s", async (missing, names) => {
     const calls: InstallCall[] = [];
-    try {
-      await runUpdate(
-        { check: false, force: false },
-        makeDeps(release("v9.9.9", false), calls),
-      );
-      throw new Error("expected throw");
-    } catch (error) {
-      expect(error).toBeInstanceOf(CliError);
-      expect((error as CliError).exitCode).toBe(1);
-    }
+    const error = await runUpdate(
+      { check: false, force: false },
+      makeDeps(release("v9.9.9", names), calls),
+    ).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(CliError);
+    expect((error as CliError).exitCode).toBe(1);
+    expect((error as CliError).message).toContain(missing);
     expect(calls).toHaveLength(0);
   });
 });

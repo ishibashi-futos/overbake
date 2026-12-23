@@ -41,8 +41,8 @@ bake update --check  # 確認のみ。ダウンロード・置き換えは行わ
 bake update --force  # 同一/新しいバージョンでも再インストールする
 ```
 
-ダウンロードしたバイナリは SHA-256 を検証し、一致した場合だけ置き換えます。検証できない場合は更新を中止し、
-既存の `bake` をそのまま残します。詳細は [docs/features/self-update.md](docs/features/self-update.md) を参照してください。
+ダウンロードしたバイナリは、このリポジトリの CI がビルドしたことを示す署名と SHA-256 を検証し、正しい場合だけ置き換えます。
+検証できない場合は更新を中止し、既存の `bake` をそのまま残します。詳細は [docs/features/self-update.md](docs/features/self-update.md) を参照してください。
 
 ## How to Use
 

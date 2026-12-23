@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # asset は src/update/platform.ts の ASSET_* 定数と一致している必要がある。
+        # asset は src/update/platform.ts の RELEASE_ASSETS と一致している必要がある。
         include:
           - os: ubuntu-latest
             asset: bake-linux-x64
@@ -104,15 +104,17 @@ jobs:
 
     steps: *build-steps
 
-  # tag push 専用。GitHub Release への書き込み権限はこの job だけが持つ。
-  release:
-    name: Attach binaries to GitHub Release
+  # ここから下は tag push 専用。署名 → 検証 → 下書き作成の順に進め、書き込み権限は job ごとに分ける。
+  # 署名者は「このファイルのパス@タグ」として記録され、bake update が照合する
+  # （src/update/attestation.ts の RELEASE_WORKFLOW）。ファイル名を変えると更新できなくなる。
+  attest:
+    name: Attest release binaries
     needs: [build, build-macos]
     if: github.ref_type == 'tag'
-    # 配布ファイルの受け取りと添付だけなので、1 CPU の軽量ランナーで足りる。
     runs-on: ubuntu-slim
     permissions:
-      contents: write
+      id-token: write
+      attestations: write
 
     steps:
       - name: Download release binaries
@@ -121,9 +123,78 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Attach binaries to GitHub Release
+      - name: Attest build provenance
+        id: attest
+        uses: actions/attest@v4
+        with:
+          subject-path: release-assets/*
+
+      - name: Stage attestation bundle
+        env:
+          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+        run: cp "$BUNDLE_PATH" bake.sigstore.json
+
+      # name は src/update/attestation.ts の ATTESTATION_ASSET と一致している必要がある。
+      - name: Upload attestation bundle artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: bake.sigstore.json
+          path: bake.sigstore.json
+          if-no-files-found: error
+          retention-days: 1
+
+  # 公開後は配布ファイルを直せないため、bake update が受け付けることを下書きの前に確かめる。
+  verify:
+    name: Verify release assets
+    needs: attest
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Download release assets
+        uses: actions/download-artifact@v8
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify as bake update does
+        run: bun scripts/verify-release.ts release-assets "$GITHUB_REF_NAME"
+
+  # GitHub Release への書き込み権限はこの job だけが持つ。
+  release:
+    name: Draft GitHub Release
+    needs: verify
+    if: github.ref_type == 'tag'
+    # 配布ファイルの受け取りと添付だけなので、1 CPU の軽量ランナーで足りる。
+    runs-on: ubuntu-slim
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@v8
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      # immutable release は公開後に配布ファイルを追加できないため、揃えてから人が公開する。
+      - name: Draft GitHub Release with assets
         uses: softprops/action-gh-release@v3
         with:
+          draft: true
           files: release-assets/*
           fail_on_unmatched_files: true
           generate_release_notes: true
