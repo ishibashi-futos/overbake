@@ -516,6 +516,12 @@ describe("シェル補完 (#16) - main 統合テスト", () => {
     expect(output).toContain("complete -c bake");
   });
 
+  test("main completions powershell は PowerShell 補完スクリプトを出力する", async () => {
+    await main(["completions", "powershell"]);
+    const output = logs.join("\n");
+    expect(output).toContain("Register-ArgumentCompleter -Native");
+  });
+
   test("main completions 未対応シェルは exitCode=2 で終了する", async () => {
     await main(["completions", "unknown-shell"]);
     expect(exitCode()).toBe(2);

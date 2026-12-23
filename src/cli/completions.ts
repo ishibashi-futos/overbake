@@ -1,3 +1,23 @@
+/** 補完候補に出すサブコマンド（bash / PowerShell で共有） */
+const SUBCOMMANDS =
+  "init list completions doctor glaze update ps stop logs docs";
+
+/** 補完候補に出すフラグ（bash / PowerShell で共有） */
+const FLAGS =
+  "--help --dry-run --explain --watch --keep-going --quiet --no-summary --verbose --no-color --check --force --yes -y -l --daemon -d --all --follow -f -n --graph --graph=mermaid --graph=dot";
+
+/** `bake completions <shell>` が受け付けるシェル名と、その補完スクリプトの生成関数 */
+export const COMPLETION_GENERATORS: ReadonlyMap<string, () => string> = new Map(
+  [
+    ["zsh", generateZshCompletion],
+    ["bash", generateBashCompletion],
+    ["fish", generateFishCompletion],
+    ["powershell", generatePowerShellCompletion],
+  ],
+);
+
+const SHELLS = [...COMPLETION_GENERATORS.keys()].join(" ");
+
 export function generateZshCompletion(): string {
   return `#compdef bake
 
@@ -65,11 +85,11 @@ export function generateBashCompletion(): string {
   cur="\${COMP_WORDS[COMP_CWORD]}"
   prev="\${COMP_WORDS[COMP_CWORD-1]}"
 
-  local subcommands="init list completions doctor glaze update ps stop logs docs"
-  local flags="--help --dry-run --explain --watch --keep-going --quiet --no-summary --verbose --no-color --check --force --yes -y -l --daemon -d --all --follow -f -n --graph --graph=mermaid --graph=dot"
+  local subcommands="${SUBCOMMANDS}"
+  local flags="${FLAGS}"
 
   if [[ "$prev" == "completions" ]]; then
-    COMPREPLY=($(compgen -W "zsh bash fish" -- "$cur"))
+    COMPREPLY=($(compgen -W "${SHELLS}" -- "$cur"))
     return 0
   fi
 
@@ -98,7 +118,7 @@ complete -c bake -f -n 'not __fish_seen_subcommand_from init list completions do
 complete -c bake -f -n 'not __fish_seen_subcommand_from init list completions doctor glaze update ps stop logs docs' -a 'stop' -d 'デーモンを停止する'
 complete -c bake -f -n 'not __fish_seen_subcommand_from init list completions doctor glaze update ps stop logs docs' -a 'logs' -d 'デーモンのログを表示する'
 complete -c bake -f -n 'not __fish_seen_subcommand_from init list completions doctor glaze update ps stop logs docs' -a 'docs' -d 'AI エージェント向けガイドを表示する'
-complete -c bake -f -n '__fish_seen_subcommand_from completions' -a 'zsh bash fish'
+complete -c bake -f -n '__fish_seen_subcommand_from completions' -a '${SHELLS}'
 
 complete -c bake -l help -d 'ヘルプを表示'
 complete -c bake -l dry-run -d '実行計画を表示（タスクは実行しない）'
@@ -127,5 +147,41 @@ complete -c bake -s n -d 'logs: 表示行数'
 complete -c bake -f -n 'not __fish_seen_subcommand_from init list completions doctor glaze update ps stop logs docs' -a '(bake __complete tasks 2>/dev/null)'
 complete -c bake -f -n '__fish_seen_subcommand_from stop' -a '(bake __complete tasks 2>/dev/null)' -d 'タスク名'
 complete -c bake -f -n '__fish_seen_subcommand_from logs' -a '(bake __complete tasks 2>/dev/null)' -d 'タスク名'
+`;
+}
+
+/**
+ * Windows PowerShell 5.1 と PowerShell 7 以降の両方で動く補完スクリプトを生成する。
+ *
+ * 5.1 は BOM なしファイルやネイティブコマンドの出力を UTF-8 として読まないため、
+ * スクリプトは ASCII だけで書き、UTF-8 で届くタスク名は受け取る間だけ出力エンコーディングを切り替える。
+ */
+export function generatePowerShellCompletion(): string {
+  return `Register-ArgumentCompleter -Native -CommandName bake -ScriptBlock {
+  param([string]$wordToComplete, $commandAst, $cursorPosition)
+
+  $previous = $commandAst.CommandElements |
+    Where-Object { $_.Extent.EndOffset -lt $cursorPosition } |
+    Select-Object -Last 1
+
+  if ("$previous" -eq 'completions') {
+    $candidates = -split '${SHELLS}'
+  } else {
+    $encoding = [Console]::OutputEncoding
+    try {
+      [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+      $tasks = @(bake __complete tasks 2>$null)
+    } finally {
+      [Console]::OutputEncoding = $encoding
+    }
+    $candidates = (-split '${SUBCOMMANDS} ${FLAGS}') + $tasks
+  }
+
+  $candidates |
+    Where-Object { $_.StartsWith($wordToComplete, [StringComparison]::Ordinal) } |
+    ForEach-Object {
+      [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+    }
+}
 `;
 }
