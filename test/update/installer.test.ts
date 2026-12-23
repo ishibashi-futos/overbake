@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { CliError } from "../../src/cli/error.ts";
 import type { FetchLike } from "../../src/update/fetch.ts";
 import { installBinary } from "../../src/update/installer.ts";
+import { brokenBodyResponse } from "../support/response.ts";
 import { useTempDir } from "../support/sandbox.ts";
 
 const GITHUB_URL =
@@ -71,6 +72,30 @@ describe("installBinary", () => {
     );
     expect(leftovers).toEqual([]);
     // 既存バイナリは保持される
+    expect(readFileSync(target, "utf8")).toBe("old");
+  });
+
+  test("reports the cause of connection and body failures and keeps the old binary", async () => {
+    const target = join(tmp.path, "bake");
+    writeFileSync(target, "old");
+    const failures: FetchLike[] = [
+      async () => {
+        throw new TypeError("ECONNRESET");
+      },
+      async () => brokenBodyResponse("ECONNRESET"),
+    ];
+
+    for (const fetch of failures) {
+      await expect(
+        installBinary(GITHUB_URL, target, {
+          fetch,
+          expectedSha256: sha256Hex("new"),
+        }),
+      ).rejects.toThrow(
+        /ネットワークエラー: バイナリをダウンロードできませんでした[\s\S]*ECONNRESET/,
+      );
+    }
+
     expect(readFileSync(target, "utf8")).toBe("old");
   });
 

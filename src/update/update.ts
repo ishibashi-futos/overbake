@@ -1,7 +1,7 @@
 import { CliError } from "../cli/error.ts";
 import { isEmbeddedEntry } from "../daemon/spawn.ts";
 import { BAKE_VERSION } from "../version.ts";
-import type { FetchLike } from "./fetch.ts";
+import { type FetchLike, withNetworkError } from "./fetch.ts";
 import { fetchLatestRelease, type LatestRelease } from "./github.ts";
 import {
   currentBinaryPath,
@@ -96,19 +96,15 @@ async function resolveExpectedSha256(
     );
   }
 
-  validateDownloadUrl(checksumAsset.browserDownloadUrl);
+  const checksumUrl = checksumAsset.browserDownloadUrl;
+  validateDownloadUrl(checksumUrl);
 
-  let response: Response;
-  try {
-    response = await fetchImpl(checksumAsset.browserDownloadUrl, {
+  const failure = "チェックサムファイルを取得できませんでした";
+  const response = await withNetworkError(failure, checksumUrl, () =>
+    fetchImpl(checksumUrl, {
       headers: { "User-Agent": "overbake-bake-updater" },
-    });
-  } catch {
-    throw new CliError(
-      "ネットワークエラー: チェックサムファイルを取得できませんでした",
-      1,
-    );
-  }
+    }),
+  );
 
   if (!response.ok) {
     throw new CliError(
@@ -117,7 +113,10 @@ async function resolveExpectedSha256(
     );
   }
 
-  const parsed = parseChecksumForAsset(await response.text(), assetName);
+  const text = await withNetworkError(failure, checksumUrl, () =>
+    response.text(),
+  );
+  const parsed = parseChecksumForAsset(text, assetName);
   if (!parsed) {
     throw new CliError(
       `チェックサムファイルに ${assetName} のハッシュが見つかりません`,

@@ -71,6 +71,28 @@ bake update --force  # 同一/新しいバージョンでも再インストー�
 - バイナリの置換に書き込み権限がない場合: 権限不足であることを伝えるエラーメッセージを表示し、
   `exitCode = 1` で終了します
 
+### ネットワークエラーの原因を調べる
+
+通信に失敗すると、接続先と原因（Bun の `fetch` が返したメッセージとエラーコード）を表示します。
+
+```text
+ネットワークエラー: 最新リリースを取得できませんでした
+  接続先: https://api.github.com/repos/ishibashi-futos/overbake/releases/latest
+  原因: self signed certificate (DEPTH_ZERO_SELF_SIGNED_CERT)
+  プロキシ設定: HTTPS_PROXY
+```
+
+`プロキシ設定` は、プロキシを指定する環境変数があるときだけ、その変数名を表示します。
+URL は認証情報を含むことがあるため表示しません。
+
+| 原因に含まれる文字列 | 意味 | 確認すること |
+|---|---|---|
+| `CERT` / `certificate` | 証明書を検証できない（社内 CA など） | 環境変数 `NODE_EXTRA_CA_CERTS` に CA 証明書（PEM）のパスを指定する |
+| `ENOTFOUND` | ホスト名を解決できない | DNS。メッセージ中のホスト名がプロキシのものなら、プロキシの設定 |
+| `ECONNREFUSED` | 接続を拒否された | `プロキシ設定` が表示されていれば、プロキシのホストとポート |
+| `ERR_PROXY_TUNNEL` | プロキシが中継を拒否した（407 は認証が必要） | プロキシの認証情報と許可リスト |
+| `ECONNRESET` | 通信の途中で切断された | プロキシやファイアウォールの制限 |
+
 ## リリース側の仕組み
 
 `v*` タグを push すると `.github/workflows/build.yml` が起動し、linux/x64・darwin/arm64・win32/x64 の

@@ -4,6 +4,7 @@ import type { LatestRelease } from "../../src/update/github.ts";
 import { resolveAssetName } from "../../src/update/platform.ts";
 import { runUpdate, type UpdateDeps } from "../../src/update/update.ts";
 import { BAKE_VERSION } from "../../src/version.ts";
+import { brokenBodyResponse } from "../support/response.ts";
 import { useConsoleCapture } from "../support/sandbox.ts";
 
 // 現在の実行プラットフォームに対応するアセット名（テストを環境非依存にする）。
@@ -125,6 +126,34 @@ describe("runUpdate", () => {
 
     expect(code).toBe(0);
     expect(calls[0]?.expectedSha256).toBe("b".repeat(64));
+  });
+
+  test("reports the cause when the checksum file cannot be fetched", async () => {
+    const calls: InstallCall[] = [];
+    const rel = release("v9.9.9", true, null);
+    rel.assets.push({
+      name: "checksums.txt",
+      browserDownloadUrl:
+        "https://github.com/ishibashi-futos/overbake/releases/download/v9.9.9/checksums.txt",
+    });
+    const failures: UpdateDeps["fetch"][] = [
+      async () => {
+        throw new TypeError("ECONNRESET");
+      },
+      async () => brokenBodyResponse("ECONNRESET"),
+    ];
+
+    for (const fetch of failures) {
+      await expect(
+        runUpdate(
+          { check: false, force: false },
+          makeDeps(rel, calls, { fetch }),
+        ),
+      ).rejects.toThrow(
+        /ネットワークエラー: チェックサムファイルを取得できませんでした[\s\S]*ECONNRESET/,
+      );
+    }
+    expect(calls).toHaveLength(0);
   });
 
   test("rejects update when neither digest nor checksum asset exists", async () => {

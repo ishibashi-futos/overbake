@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { CliError } from "../../src/cli/error.ts";
 import type { FetchLike } from "../../src/update/fetch.ts";
 import { fetchLatestRelease } from "../../src/update/github.ts";
+import { brokenBodyResponse } from "../support/response.ts";
 
 function jsonFetch(body: unknown, status = 200): FetchLike {
   return async () => new Response(JSON.stringify(body), { status });
@@ -74,7 +75,20 @@ describe("fetchLatestRelease", () => {
     } catch (error) {
       expect(error).toBeInstanceOf(CliError);
       expect((error as CliError).message).toContain("ネットワークエラー");
+      expect((error as CliError).message).toContain("network down");
     }
+  });
+
+  test("connection lost while reading the body is a network error with its cause", async () => {
+    await expect(
+      fetchLatestRelease(async () => brokenBodyResponse("ECONNRESET")),
+    ).rejects.toThrow(/ネットワークエラー[\s\S]*ECONNRESET/);
+  });
+
+  test("invalid JSON reports the parse error, not a network error", async () => {
+    await expect(
+      fetchLatestRelease(async () => new Response("<html>")),
+    ).rejects.toThrow(/^GitHub API のレスポンスを解析できませんでした: .+/);
   });
 
   test("sends a User-Agent header", async () => {
