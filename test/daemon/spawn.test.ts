@@ -6,8 +6,8 @@ import {
   isEmbeddedEntry,
   startDaemon,
 } from "../../src/daemon/spawn.ts";
-import { readRecord } from "../../src/daemon/state.ts";
-import { useTempDir } from "../support/sandbox.ts";
+import { isAlive, readRecord } from "../../src/daemon/state.ts";
+import { useTempDir, waitUntil } from "../support/sandbox.ts";
 
 describe("isEmbeddedEntry", () => {
   test.each([
@@ -115,5 +115,8 @@ describe("startDaemon", () => {
 
     const log = readFileSync(record.logFile, "utf-8");
     expect(log).toContain("=== noop started at");
+
+    // Windows では子プロセスの作業ディレクトリと開いているログを消せないため、終了を待つ
+    await waitUntil(() => !isAlive(record.pid));
   });
 });
