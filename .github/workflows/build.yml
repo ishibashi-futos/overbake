@@ -42,18 +42,6 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: TEMP before fix
-        shell: bash
-        continue-on-error: true
-        run: |
-          mv src/daemon/control.ts control.after
-          mv src/daemon/control-before.ts src/daemon/control.ts
-          bun test test/daemon/daemon.integration.test.ts || true
-          mv control.after src/daemon/control.ts
-
-      - name: TEMP after fix
-        run: bun test test/daemon/daemon.integration.test.ts --rerun-each=5
-
       - name: Typecheck (bake typecheck)
         run: bun src/cli/main.ts typecheck
 
