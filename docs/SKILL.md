@@ -11,6 +11,7 @@ overbake は Bun 製のタスクランナーです。プロジェクトルート
 
 - `bake` は単一の Bun プロセスとして動き、`Bakefile.ts` を `import` してタスクを登録する。
 - `Bakefile.ts` は **`cwd` から上方向に探索**して最初に見つかったものを使う（`.git` と同じ作法）。見つからなければ `bake init` を案内される。
+- macOS / Linux では、`Bakefile.ts` かその親ディレクトリが**他ユーザーの所有**、または**誰でも書き込める**場合、`Untrusted Bakefile ...` を表示して exit 2 で終了する（root 実行時は所有者を確認しない）。`sudo` で回避せず、所有者を実行ユーザーに揃えるか `chmod o-w` で直す。
 - ユーザーは何も `import` しない。`globalThis` に `task` / `argv` が注入され、同階層の `Bakefile.d.ts`（`/// <reference>` で読み込む型宣言。実行時には使われない）がエディタ補完を支える。
 
 ### 最小の Bakefile.ts
@@ -77,7 +78,7 @@ declare function task(name: string, opts: TaskOptions): Task; // fn 省略 = メ
 | `ctx.cwd` | 現在の作業ディレクトリ |
 | `ctx.signal` | `AbortSignal`。`task.compose` / `task.service` 配下で停止・再起動するときに abort される。`ctx.cmd` は自動でこれに従う |
 | `ctx.cmd(command, args?, options?)` | サブプロセス実行。`options.signal` を渡すと外部の abort にも従わせられる。失敗時は例外 |
-| `ctx.rm(path, options?)` | ファイル・ディレクトリ削除（`recursive`, `force`） |
+| `ctx.rm(path, options?)` | ファイル・ディレクトリ削除（`recursive`, `force`）。プロジェクトルートの外とルート自身は例外になる |
 | `ctx.exists(path)` | 存在チェック |
 | `ctx.resolve(...segments)` | 相対パス → 絶対パス |
 | `ctx.log(...args)` | ログ出力 |
@@ -301,7 +302,7 @@ task.compose("dev-all", db, [api, task.service("poller", poll)]);
 | `bake glaze [path]` | `Bakefile.ts`（既定 `./Bakefile.ts`）をフォーマット |
 | `bake glaze --check [path]` | フォーマット崩れの有無だけ確認（書き込まない） |
 | `bake completions <shell>` | シェル補完スクリプトを出力（`zsh` / `bash` / `fish`） |
-| `bake update` | `bake` 自身を GitHub の最新リリースへ更新 |
+| `bake update` | `bake` 自身を GitHub の最新リリースへ更新（SHA-256 が一致した場合だけ置き換える） |
 | `bake update --check` | 確認のみ（ダウンロード・置き換えなし） |
 | `bake update --force` | 同一/新しいバージョンでも再インストール |
 | `bake ps` | 起動中デーモンの一覧（NAME / PID / UPTIME / LOG） |
@@ -319,7 +320,7 @@ task.compose("dev-all", db, [api, task.service("poller", poll)]);
 |---|---|
 | `0` | 成功 |
 | `1` | タスクの実行失敗 |
-| `2` | 設定エラー（`Bakefile.ts` 不在、未定義タスク参照、循環依存など） |
+| `2` | 設定エラー（`Bakefile.ts` 不在、`Bakefile.ts` の所有者・権限による拒否、未定義タスク参照、循環依存など） |
 
 ## 6. エージェント向けの運用ルール
 
