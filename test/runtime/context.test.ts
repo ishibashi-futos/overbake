@@ -39,9 +39,9 @@ describe("createTaskContext", () => {
     await expect(ctx.rm("../outside", { force: true })).rejects.toThrow(
       "inside project root",
     );
-    await expect(ctx.rm("/tmp/outside", { force: true })).rejects.toThrow(
-      "inside project root",
-    );
+    await expect(
+      ctx.rm(resolve(tmp.path, "../outside"), { force: true }),
+    ).rejects.toThrow("inside project root");
     await expect(ctx.rm(".", { recursive: true })).rejects.toThrow(
       "inside project root",
     );

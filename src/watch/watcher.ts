@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, statSync, watch } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, join, normalize, resolve, sep } from "node:path";
 import type { TaskDefinition } from "../types.ts";
 
 /** パスを監視し、変更のたびに listener を呼ぶ関数（既定は node:fs の watch） */
@@ -8,50 +8,28 @@ export type WatchPath = (
   listener: () => void,
 ) => { close(): void };
 
-/** glob パターンから前の既存ディレクトリを探す */
-function findFirstExistingDirectory(input: string, root: string): string {
-  // 入力を root 基準の絶対パスに解決
-  const fullPath = resolve(root, input);
+function isDirectory(path: string): boolean {
+  return existsSync(path) && statSync(path).isDirectory();
+}
 
-  // glob メタ文字 *, ?, [ を検出
-  const globChars = ["*", "?", "["];
-  const hasGlobChar = globChars.some((char) => input.includes(char));
+/**
+ * input を監視するためのディレクトリを返す。
+ * glob を含む場合は最初のメタ文字より前で最も深い既存ディレクトリ、含まない場合は親ディレクトリ。
+ */
+function findWatchDirectory(input: string, root: string): string {
+  // Windows では `/` 区切りも `\` に揃うため、以降は OS の区切り文字だけを考えればよい
+  const pattern = normalize(input);
+  const globIndex = pattern.search(/[*?[]/);
+  if (globIndex === -1) return dirname(resolve(root, pattern));
 
-  if (hasGlobChar) {
-    // glob を含む場合：最初の glob メタ文字の前のディレクトリを探す
-    let lastGoodPath = root;
-    const parts = fullPath.split("/");
-    let currentPath = parts[0] === "" ? "/" : "";
-
-    for (const part of parts) {
-      if (part === "") continue;
-
-      // glob メタ文字を含む部分に到達したら停止
-      if (globChars.some((char) => part.includes(char))) {
-        break;
-      }
-
-      const nextPath =
-        currentPath === "/" ? `/${part}` : `${currentPath}/${part}`;
-
-      // ディレクトリが存在すれば記録
-      if (existsSync(nextPath)) {
-        try {
-          if (statSync(nextPath).isDirectory()) {
-            currentPath = nextPath;
-            lastGoodPath = nextPath;
-          }
-        } catch {
-          // 存在しない or アクセス不可 -> 前のパスを返す
-          break;
-        }
-      }
-    }
-    return lastGoodPath;
-  } else {
-    // glob を含まない場合：親ディレクトリを返す
-    return dirname(fullPath);
+  const base = pattern.slice(0, globIndex);
+  let dir = resolve(root, base.slice(0, base.lastIndexOf(sep) + 1));
+  while (!isDirectory(dir)) {
+    const parent = dirname(dir);
+    if (parent === dir) return root;
+    dir = parent;
   }
+  return dir;
 }
 
 /** 解決済みタスクの inputs を Bakefile ルート基準の絶対パスに正規化し、重複除去して返す */
@@ -65,7 +43,7 @@ export function collectWatchPaths(
   }
 
   const root = dirname(bakefilePath);
-  const normalized = paths.map((p) => findFirstExistingDirectory(p, root));
+  const normalized = paths.map((p) => findWatchDirectory(p, root));
 
   return [...new Set(normalized)];
 }
@@ -77,7 +55,7 @@ function listAllDirectories(dir: string): string[] {
     const entries = readdirSync(dir, { withFileTypes: true });
     for (const entry of entries) {
       if (entry.isDirectory() && !entry.name.startsWith(".")) {
-        const subdir = `${dir}/${entry.name}`;
+        const subdir = join(dir, entry.name);
         dirs.push(subdir);
         dirs.push(...listAllDirectories(subdir));
       }

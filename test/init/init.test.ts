@@ -1,19 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { execSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { init } from "../../src/init/init.ts";
 import { BAKEFILE_DTS_TEMPLATE } from "../../src/init/templates.ts";
 import { useTempDir } from "../support/sandbox.ts";
 
 describe("init", () => {
-  useTempDir("overbake-test", { chdir: true });
+  const tmp = useTempDir("overbake-test", { chdir: true });
 
   test("creates Bakefile.ts and Bakefile.d.ts", async () => {
     await init();
@@ -80,24 +74,20 @@ describe("init", () => {
 
   test("generated Bakefile.d.ts type-checks task.default and Bun globals", async () => {
     const repoRoot = resolve(import.meta.dir, "../..");
-    const tempDtsDir = resolve(
-      "/tmp",
-      `overbake-dts-test-${Date.now()}-${Math.random()}`,
-    );
-    mkdirSync(tempDtsDir, { recursive: true });
+    const tempDtsDir = resolve(tmp.path, "dts");
+    mkdirSync(tempDtsDir);
 
-    try {
-      const dtsPath = resolve(tempDtsDir, "Bakefile.d.ts");
-      const tsPath = resolve(tempDtsDir, "test.ts");
-      const tsconfigPath = resolve(tempDtsDir, "tsconfig.json");
+    const dtsPath = resolve(tempDtsDir, "Bakefile.d.ts");
+    const tsPath = resolve(tempDtsDir, "test.ts");
+    const tsconfigPath = resolve(tempDtsDir, "tsconfig.json");
 
-      await init();
-      const generatedDts = readFileSync("Bakefile.d.ts", "utf-8");
-      writeFileSync(dtsPath, generatedDts);
+    await init();
+    const generatedDts = readFileSync("Bakefile.d.ts", "utf-8");
+    writeFileSync(dtsPath, generatedDts);
 
-      writeFileSync(
-        tsPath,
-        `/// <reference path="./Bakefile.d.ts" />
+    writeFileSync(
+      tsPath,
+      `/// <reference path="./Bakefile.d.ts" />
 
 const x = task("x", async () => {
   await Bun.file("package.json").text();
@@ -123,37 +113,34 @@ task.compose("bad-task", x);
 // @ts-expect-error コマンドタプルは compose に渡せない（Service ではない）
 task.compose("bad-command", ["bun", ["run", "x.ts"]]);
 `,
-      );
+    );
 
-      // エディタが Bakefile.ts を割り当てる inferred project を模した設定。
-      // types: [] で @types の自動取り込みを止め、d.ts の
-      // `/// <reference types="bun" />` だけで Bun.* が解決することを検証する。
-      // typeRoots は一時ディレクトリからでも @types/bun を引けるようにするため。
-      writeFileSync(
-        tsconfigPath,
-        JSON.stringify({
-          compilerOptions: {
-            target: "ESNext",
-            strict: true,
-            skipLibCheck: true,
-            noEmit: true,
-            types: [],
-            typeRoots: [resolve(repoRoot, "node_modules/@types")],
-          },
-          files: ["test.ts"],
-        }),
-      );
+    // エディタが Bakefile.ts を割り当てる inferred project を模した設定。
+    // types: [] で @types の自動取り込みを止め、d.ts の
+    // `/// <reference types="bun" />` だけで Bun.* が解決することを検証する。
+    // typeRoots は一時ディレクトリからでも @types/bun を引けるようにするため。
+    writeFileSync(
+      tsconfigPath,
+      JSON.stringify({
+        compilerOptions: {
+          target: "ESNext",
+          strict: true,
+          skipLibCheck: true,
+          noEmit: true,
+          types: [],
+          typeRoots: [resolve(repoRoot, "node_modules/@types")],
+        },
+        files: ["test.ts"],
+      }),
+    );
 
-      // cwd はリポジトリルート。一時ディレクトリで bunx すると tsc を
-      // npm から取りに行き、実行するバージョンが不定になるうえ CI で
-      // タイムアウトする。files は tsconfig.json の位置を基準に解決される。
-      execSync(`bunx tsc -p "${tsconfigPath}"`, {
-        cwd: repoRoot,
-        stdio: "pipe",
-      });
-    } finally {
-      rmSync(tempDtsDir, { recursive: true, force: true });
-    }
+    // cwd はリポジトリルート。一時ディレクトリで bunx すると tsc を
+    // npm から取りに行き、実行するバージョンが不定になるうえ CI で
+    // タイムアウトする。files は tsconfig.json の位置を基準に解決される。
+    execSync(`bunx tsc -p "${tsconfigPath}"`, {
+      cwd: repoRoot,
+      stdio: "pipe",
+    });
     // 実 tsc をサブプロセスで走らせるため、既定の 5s では CI で不足しうる
   }, 15_000);
 });

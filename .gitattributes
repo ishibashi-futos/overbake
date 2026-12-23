@@ -1,0 +1,2 @@
+# bun fmt は LF を前提とするため、Windows の core.autocrlf に関わらず LF でチェックアウトする
+* text=auto eol=lf

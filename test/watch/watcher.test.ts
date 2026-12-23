@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, jest, mock, test } from "bun:test";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, resolve } from "node:path";
 import { buildPlan, executePlan } from "../../src/runtime/executor.ts";
 import {
   collectWatchPaths,
@@ -35,7 +35,7 @@ describe("collectWatchPaths", () => {
 
     // 相対パスが絶対パスに変換される
     expect(result).toContain(srcDir);
-    expect(result.every((p) => p.startsWith("/"))).toBe(true);
+    expect(result.every((p) => isAbsolute(p))).toBe(true);
   });
 
   test("inputs が全タスクで未指定なら Bakefile.ts を返す", () => {
@@ -90,6 +90,56 @@ describe("collectWatchPaths", () => {
     const result = collectWatchPaths(tasks, bakefilePath);
 
     expect(result).toEqual([tmp.path]);
+  });
+
+  test("途中のディレクトリが無い場合は最も深い既存の祖先を監視対象にする", () => {
+    const srcDir = resolve(tmp.path, "src");
+    mkdirSync(resolve(srcDir, "deep"), { recursive: true });
+
+    const tasks = [
+      {
+        name: "build",
+        fn: () => {},
+        options: { inputs: ["src/missing/deep/*.ts"] },
+      },
+    ];
+    const result = collectWatchPaths(tasks, resolve(tmp.path, "Bakefile.ts"));
+
+    expect(result).toEqual([srcDir]);
+  });
+
+  test("ルートのパスに glob のメタ文字が含まれていても監視対象を特定できる", () => {
+    const root = resolve(tmp.path, "[app]");
+    const srcDir = resolve(root, "src");
+    mkdirSync(srcDir, { recursive: true });
+
+    const tasks = [
+      { name: "build", fn: () => {}, options: { inputs: ["src/**/*.ts"] } },
+    ];
+    const result = collectWatchPaths(tasks, resolve(root, "Bakefile.ts"));
+
+    expect(result).toEqual([srcDir]);
+  });
+
+  test("OS の区切り文字で書かれた glob と絶対パスの glob も扱える", () => {
+    const nestedDir = resolve(tmp.path, "src", "nested");
+    mkdirSync(nestedDir, { recursive: true });
+
+    const tasks = [
+      {
+        name: "build",
+        fn: () => {},
+        options: {
+          inputs: [
+            join("src", "nested", "*.ts"),
+            join(nestedDir, "**", "*.ts"),
+          ],
+        },
+      },
+    ];
+    const result = collectWatchPaths(tasks, resolve(tmp.path, "Bakefile.ts"));
+
+    expect(result).toEqual([nestedDir]);
   });
 
   test("サブディレクトリから実行した場合も絶対パスで正規化される", () => {
@@ -238,12 +288,6 @@ describe("startWatch", () => {
   });
 
   test("同じ plan を複数回実行できる（watch 再実行用）", async () => {
-    const tempDir2 = resolve(
-      "/tmp",
-      `overbake-plan-reuse-${Date.now()}-${Math.random()}`,
-    );
-    mkdirSync(tempDir2, { recursive: true });
-
     const bakefileContent = `
 task("step1", async (ctx) => {
   ctx.log("step1 done");
@@ -254,11 +298,11 @@ task("step2", { deps: ["step1"] }, async (ctx) => {
 });
 `;
 
-    const bakefilePath = resolve(tempDir2, "Bakefile.ts");
+    const bakefilePath = resolve(tmp.path, "Bakefile.ts");
     writeFileSync(bakefilePath, bakefileContent);
 
     const originalCwd = process.cwd();
-    process.chdir(tempDir2);
+    process.chdir(tmp.path);
 
     const logs: string[] = [];
     const orig = console.log;
@@ -288,9 +332,6 @@ task("step2", { deps: ["step1"] }, async (ctx) => {
     } finally {
       console.log = orig;
       process.chdir(originalCwd);
-      if (existsSync(tempDir2)) {
-        rmSync(tempDir2, { recursive: true });
-      }
     }
   });
 });

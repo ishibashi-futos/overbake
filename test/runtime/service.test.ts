@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { tmpdir } from "node:os";
 import {
   ServiceFailedError,
   type SuperviseDeps,
@@ -48,8 +49,8 @@ function makeDeps(
     });
   };
   const deps: SuperviseDeps = {
-    root: "/tmp",
-    cwd: "/tmp",
+    root: tmpdir(),
+    cwd: tmpdir(),
     writeLine: (line) => lines.push(line),
     graceMs: overrides.graceMs ?? 50,
     sleep,
@@ -370,8 +371,8 @@ describe("失敗確定の猶予（settleMs / FAILURE_SETTLE_MS）", () => {
     const neverSleep = makeNeverSleep();
     const lines: string[] = [];
     const deps: SuperviseDeps = {
-      root: "/tmp",
-      cwd: "/tmp",
+      root: tmpdir(),
+      cwd: tmpdir(),
       writeLine: (line) => lines.push(line),
       graceMs: 50,
       sleep: (ms, signal) => {
