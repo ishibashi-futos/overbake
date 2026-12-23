@@ -58,7 +58,7 @@ foreach ($line in @(${inputs.map((input) => `'${input}'`).join(", ")})) {
   return JSON.parse(readFileSync(resultPath, "utf-8"));
 }
 
-// powershell は Windows PowerShell 5.1、pwsh は PowerShell 7 以降
+// pwsh は PowerShell 7 以降。powershell は Windows では 5.1、それ以外の OS では 7 以降の別名
 describe.each(["powershell", "pwsh"])("PowerShell 補完 (%s)", (shell) => {
   const tmp = useTempDir("overbake-powershell-completion");
 
@@ -102,7 +102,7 @@ task("配布", () => {});`,
         "--graph=dot",
       ]);
       expect(result["bake --graph=m"]).toEqual(["--graph=mermaid"]);
-      if (shell === "powershell") {
+      if (shell === "powershell" && process.platform === "win32") {
         // 5.1 は「-」「--」だけの入力では登録済みの補完を呼ばない（PowerShell 6.0 で対応）
         expect(result["bake -"]).toEqual([]);
         expect(result["bake --"]).toEqual([]);
