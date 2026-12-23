@@ -157,10 +157,10 @@ export async function waitUntil(
   timeoutMs = 3000,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
-  while (!condition() && Date.now() < deadline) {
+  while (!condition()) {
+    if (Date.now() >= deadline) throw new Error("waitUntil: timed out");
     await new Promise((r) => setTimeout(r, 10));
   }
-  if (!condition()) throw new Error("waitUntil: timed out");
 }
 
 /**
