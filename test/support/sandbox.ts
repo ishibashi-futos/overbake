@@ -39,7 +39,8 @@ export function useTempDir(
     // テスト本体が chdir した場合に備え、常に元の作業ディレクトリへ戻す。
     process.chdir(state.originalCwd);
     if (existsSync(state.path)) {
-      rmSync(state.path, { recursive: true });
+      // Windows では、終了した子プロセスが開いていたファイルの解放が少し遅れて EBUSY になることがある
+      rmSync(state.path, { recursive: true, maxRetries: 10, retryDelay: 50 });
     }
   });
 
