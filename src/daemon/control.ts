@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { logFile } from "./paths.ts";
 import {
@@ -32,19 +33,24 @@ export interface StopResult {
 }
 
 /**
- * プロセスグループへシグナルを送る。
+ * デーモンと、その子孫プロセスをまとめて停止させる。送信できたら true。
  *
  * デーモンは `detached: true` で起動しており POSIX では PID がそのままプロセスグループ ID になる。
  * 負の PID を指定することで compose のサービスや ctx.cmd の孫プロセスまでまとめて停止できる。
- * Windows にはプロセスグループシグナルが無いため PID を直接指定する。
+ * Windows にはプロセスグループシグナルが無いため、taskkill でプロセスツリーを強制終了する
+ * （Windows の process.kill も強制終了なので、signal の種類による違いは元から無い）。
+ * taskkill は親子関係を PID から辿るため、既に終了した PID の子孫には届かない。
  *
  * 0 以下の PID は「全プロセス」等を意味してしまうため、シグナルを送らず false を返す。
  */
 export function signalTree(pid: number, signal: NodeJS.Signals): boolean {
   if (!Number.isInteger(pid) || pid <= 0) return false;
-  const target = process.platform === "win32" ? pid : -pid;
+  if (process.platform === "win32") {
+    const args = ["/pid", String(pid), "/t", "/f"];
+    return spawnSync("taskkill", args, { windowsHide: true }).status === 0;
+  }
   try {
-    process.kill(target, signal);
+    process.kill(-pid, signal);
     return true;
   } catch {
     // 既に終了している（ESRCH）等。呼び出し側は isAlive で最終判定する。
