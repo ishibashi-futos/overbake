@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { readTextIfExists } from "../shared/read-text.ts";
 import { logFile } from "./paths.ts";
 import {
   resolveRotationConfig,
@@ -166,9 +167,11 @@ export function renderDaemonList(root: string, now: Date = new Date()): string {
   return lines.join("\n");
 }
 
-/** ファイルを行配列として読む（末尾の空要素は最終行の改行なので行として数えない） */
-function readLines(path: string): string[] {
-  const all = readFileSync(path, "utf-8").split("\n");
+/** ファイルを行配列として読む（末尾の空要素は最終行の改行なので行として数えない）。無ければ null */
+function readLines(path: string): string[] | null {
+  const text = readTextIfExists(path);
+  if (text === null) return null;
+  const all = text.split("\n");
   if (all[all.length - 1] === "") all.pop();
   return all;
 }
@@ -184,13 +187,14 @@ export function readLogTail(
   config: RotationConfig = resolveRotationConfig(),
 ): string | null {
   const path = logFile(root, name);
-  if (!existsSync(path)) return null;
-
   let collected = readLines(path);
+  if (collected === null) return null;
+
   for (const rotated of rotatedPaths(path, config.keep)) {
     if (collected.length >= lines) break;
-    if (!existsSync(rotated)) break;
-    collected = readLines(rotated).concat(collected);
+    const older = readLines(rotated);
+    if (older === null) break;
+    collected = older.concat(collected);
   }
 
   return collected.slice(-lines).join("\n");

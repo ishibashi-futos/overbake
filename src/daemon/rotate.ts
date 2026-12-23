@@ -115,7 +115,10 @@ export function rotateIfNeeded(
   }
 
   const newest = rotatedPath(logPath, 1);
-  copyFileSync(logPath, newest);
+  // コピー中のファイルを .1 として見せない（読み手に途中の内容を渡さず、Windows での EBUSY も防ぐ）
+  const staging = `${logPath}.tmp`;
+  copyFileSync(logPath, staging);
+  renameSync(staging, newest);
   truncateSync(logPath, 0);
   appendFileSync(logPath, rotationMarker(now, newest));
   return true;
