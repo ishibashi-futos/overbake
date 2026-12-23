@@ -84,6 +84,7 @@ task("配布", () => {});`,
         "bake --gr",
         "bake --graph=m",
         "bake -",
+        "bake --",
         "bake completions ",
         "bake completions p",
       ]);
@@ -101,9 +102,18 @@ task("配布", () => {});`,
         "--graph=dot",
       ]);
       expect(result["bake --graph=m"]).toEqual(["--graph=mermaid"]);
-      expect(result["bake -"]).toEqual(
-        expect.arrayContaining(["--help", "-y", "-d"]),
-      );
+      if (shell === "powershell") {
+        // 5.1 は「-」「--」だけの入力では登録済みの補完を呼ばない（PowerShell 6.0 で対応）
+        expect(result["bake -"]).toEqual([]);
+        expect(result["bake --"]).toEqual([]);
+      } else {
+        expect(result["bake -"]).toEqual(
+          expect.arrayContaining(["--help", "-y", "-d"]),
+        );
+        expect(result["bake --"]).toEqual(
+          expect.arrayContaining(["--help", "--dry-run"]),
+        );
+      }
       expect(result["bake completions "]).toEqual([
         "zsh",
         "bash",
