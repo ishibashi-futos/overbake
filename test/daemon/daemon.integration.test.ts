@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import {
   appendFileSync,
@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { resolve } from "node:path";
-import { stopDaemon } from "../../src/daemon/control.ts";
+import { signalTree, stopDaemon } from "../../src/daemon/control.ts";
 import { logFile } from "../../src/daemon/paths.ts";
 import {
   createRecord,
@@ -17,7 +17,7 @@ import {
   writeRecord,
 } from "../../src/daemon/state.ts";
 import {
-  describeIfPosix,
+  testIfPosix,
   useTempDir,
   waitForFile,
   waitUntil,
@@ -129,7 +129,7 @@ setInterval(() => { console.log(line); }, 5);
   );
 }
 
-describeIfPosix("daemon 統合", () => {
+describe("daemon 統合", () => {
   // 後片付けの afterEach は useTempDir より前に登録する。
   // bun:test の afterEach は登録順に実行される（先に登録したものが先に走る）ため、
   // 後に登録した useTempDir の afterEach（一時ディレクトリの rmSync。
@@ -139,11 +139,7 @@ describeIfPosix("daemon 統合", () => {
   // なので、宣言前に書いても tmp.path を安全に参照できる。
   afterEach(async () => {
     for (const record of listRecords(tmp.path)) {
-      try {
-        process.kill(-record.pid, "SIGKILL");
-      } catch {
-        // 既に停止している
-      }
+      signalTree(record.pid, "SIGKILL");
     }
   });
 
@@ -354,7 +350,8 @@ describeIfPosix("daemon 統合", () => {
     TIMEOUT_MS,
   );
 
-  test(
+  // Windows では終了した親から子孫を辿れないため、停止できない
+  testIfPosix(
     "リーダーが先に死んでいても stop がプロセスグループごと停止する",
     async () => {
       // リーダーが即 exit し、同じプロセスグループに孫プロセスだけが残る状況を作る
@@ -453,6 +450,7 @@ setInterval(() => {}, 1 << 30);
       } finally {
         follow.kill();
         await reader.catch(() => undefined);
+        await follow.exited;
         await runCli(tmp.path, ["stop", "serve"]);
       }
     },
