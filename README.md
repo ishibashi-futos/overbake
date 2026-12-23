@@ -116,6 +116,10 @@ bake "lint:*"          # lint: で始まるタスクを全部実行
 # 未定義 deps・循環依存・重複登録・メタタスクの矛盾などを検出
 bake doctor
 
+# Bakefile.ts を整形する（同梱の bun fmt を使うため、Bun のインストールは不要）
+bake glaze
+bake glaze --check   # 確認のみ。整形が必要なら exit 1
+
 # タスク一覧を表示
 bake list
 bake -l
@@ -143,6 +147,10 @@ bake -v
 PowerShell の補完は Windows PowerShell 5.1 と PowerShell 7 以降に対応しています。上の 1 行を `$PROFILE` に
 追記すると、次に開いたセッションから有効になります。Windows PowerShell 5.1 は `-` や `--` だけの入力では
 補完を呼び出さないため、フラグは `--d` のように 1 文字以上入力してから Tab を押してください。
+
+`bake glaze` は `bunfig.toml` の `[fmt]`・`.prettierrc`・`.editorconfig` など、
+[`bun fmt`](https://bun.com/docs/format) が読む設定と除外指定（`.gitignore` など）に従います。
+`Bakefile.ts` が除外されているときは、何もせず exit 0 で終わります。
 
 TTY で実行すると、ターミナルのタイトルバーに `🍞 overbake - <コマンド名>`（例: `bake dev` なら
 `🍞 overbake - dev`）を表示します。`bake` をタスク名なし（デフォルトタスク）で実行した場合は

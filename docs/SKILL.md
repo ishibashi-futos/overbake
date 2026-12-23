@@ -301,8 +301,8 @@ task.compose("dev-all", db, [api, task.service("poller", poll)]);
 | `bake init --type` | `Bakefile.d.ts` だけを再生成 |
 | `bake list`（`bake -l`） | タスク一覧を表示 |
 | `bake doctor` | `Bakefile.ts` を静的検証（タスクは実行しない。§6 参照） |
-| `bake glaze [path]` | `Bakefile.ts`（既定 `./Bakefile.ts`）をフォーマット |
-| `bake glaze --check [path]` | フォーマット崩れの有無だけ確認（書き込まない） |
+| `bake glaze [path]` | 同梱の `bun fmt` で `Bakefile.ts`（既定 `./Bakefile.ts`）を整形（Bun のインストールは不要） |
+| `bake glaze --check [path]` | 整形が必要かだけ確認（書き込まない。必要なら exit 1、構文エラーなどは exit 2） |
 | `bake completions <shell>` | シェル補完スクリプトを出力（`zsh` / `bash` / `fish` / `powershell`） |
 | `bake update` | `bake` 自身を GitHub の最新リリースへ更新（CI の署名と SHA-256 を検証できた場合だけ置き換える） |
 | `bake update --check` | 確認のみ（ダウンロード・置き換えなし） |
@@ -321,7 +321,7 @@ task.compose("dev-all", db, [api, task.service("poller", poll)]);
 | コード | 意味 |
 |---|---|
 | `0` | 成功 |
-| `1` | タスクの実行失敗 |
+| `1` | タスクの実行失敗、`bake glaze --check` で整形が必要 |
 | `2` | 設定エラー（`Bakefile.ts` 不在、`Bakefile.ts` の所有者・権限による拒否、未定義タスク参照、循環依存など） |
 
 ## 6. エージェント向けの運用ルール
