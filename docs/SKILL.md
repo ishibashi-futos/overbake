@@ -38,7 +38,7 @@ Bakefile.ts があるディレクトリに入ったら、実行より先にこ�
 | `bake list`（`bake -l`） | 定義済みタスクの一覧と `desc` |
 | `bake --help <task>` | そのタスクの `deps` / `inputs` / `outputs` / `env` / `platforms`、compose なら `Services:`、service なら `Ready:` / `Fail on:` / `Retry:` |
 | `bake <task> --dry-run` | タスク関数を実行せず、実行計画（実行されるタスクの並び）だけ表示 |
-| `bake <task> --explain` | キャッシュ判定の理由（`inputs` の何が変わったか）を表示 |
+| `bake <task> --explain` | タスク関数を実行せず、実行対象タスクの定義（`desc` / `deps` / `inputs` / `outputs` / `env` / `platforms`）を表示。対象外 OS ならスキップ理由も出る |
 | `bake <task> --graph`（`--graph=dot`） | 依存グラフを mermaid / dot で出力（`task.each` / `task.compose` / `task.cron` の工程も辺として現れる） |
 | `bake doctor` | `Bakefile.ts` を実行せずに静的検証（後述） |
 
@@ -62,12 +62,14 @@ declare function task(name: string, opts: TaskOptions): Task; // fn 省略 = メ
 |---|---|
 | `desc` | `bake list` / `--help` に出る短い説明 |
 | `deps` | 先に実行する他タスク名（文字列配列） |
-| `inputs` | 監視・キャッシュ対象ファイルの glob |
-| `outputs` | タスクの出力ファイルの glob。指定するとキャッシュ判定が有効化される |
-| `env` | ハッシュに含める環境変数名 |
+| `inputs` | `--watch` の監視対象ファイルの glob |
+| `outputs` | タスクの出力ファイルの glob。`--explain` / `--help <task>` での表示用で、実行には影響しない |
+| `env` | タスクが参照する環境変数名。`--explain` / `--help <task>` での表示用で、実行には影響しない |
 | `confirm` | 実行前の確認プロンプト（文字列 or 文字列配列）。`--yes` / `-y` でスキップ。**非 TTY（デーモン起動時など）では `--yes` が無いと止まる** |
 | `platforms` | 実行対象 OS（`NodeJS.Platform` の配列）。対象外 OS では自動スキップ |
 | `before` / `after` | 実行前後のフック。`after` は `{ ok, durationMs }` も受け取る |
+
+**タスクは毎回実行される。** `inputs` / `outputs` を指定しても、入力が変わらないタスクを省略するキャッシュは未実装（予定）。`deps` も 1 つずつ順に実行され、並列実行は未実装（予定）。キャッシュや並列度を操作する `--force` / `--jobs` / `bake clean-cache` も存在しないので使わないこと。
 
 #### `ctx`（`TaskFn = (ctx: TaskContext) => void | Promise<void>`）
 
@@ -279,12 +281,12 @@ task.compose("dev-all", db, [api, task.service("poller", poll)]);
 | フラグ | 効果 |
 |---|---|
 | `--dry-run` | 実行計画を表示するだけで、タスク関数は実行しない |
-| `--explain` | キャッシュ判定の理由を表示 |
-| `--watch` | `inputs` のファイル変更を監視して自動再実行 |
+| `--explain` | 実行対象タスクの定義を表示するだけで、タスク関数は実行しない |
+| `--watch` | `inputs` のファイル変更を監視し、依存タスクも含めて全て再実行 |
 | `--graph`（`--graph=mermaid` \| `--graph=dot`） | 依存グラフを出力して終了（実行しない） |
 | `--keep-going` | 失敗しても他のタスクを継続 |
 | `--quiet` | タスク出力を抑制（最小限の要約行のみ） |
-| `--verbose` | ハッシュ判定などの詳細ログも出力 |
+| `--verbose` | 実行対象・ルート・作業ディレクトリ・実行順の詳細ログも出力 |
 | `--no-color` | 色付けを無効化 |
 | `--no-summary` | 実行サマリーの出力を抑制 |
 | `--yes` / `-y` | `confirm:` の確認プロンプトをスキップ |

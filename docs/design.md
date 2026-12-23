@@ -1,11 +1,25 @@
 # Overbake — 設計書
 
 > Bun 製のグローバルインストール可能な TypeScript タスクランナー。
-> Make の精神を継承しつつ、コンテンツハッシュベースのインクリメンタルビルドと DAG 並列実行を備える。
+> Make の精神を継承し、`deps` による DAG 解決を備える。コンテンツハッシュベースのインクリメンタルビルドと DAG 並列実行は予定（未実装）。
 
 - **対象読者**: 実装担当のシニアエンジニア
 - **ステータス**: 設計レビュー済 / 実装計画改訂済
 - **バージョン**: v0.1 (MVP)
+
+## 実装状況
+
+本書には未実装の設計も含まれる。以下は **予定** であり、現在の `bake` では動作しない。
+該当する節には「未実装（予定）」と記す。
+
+| 機能 | 現在の動作 | 設計 |
+|---|---|---|
+| インクリメンタルビルド（キャッシュ） | `inputs` / `outputs` / `env` の指定にかかわらず毎回実行する。`.overbake/cache.json` は作らない | §7、§15 |
+| `--explain` のキャッシュ判定理由 | タスク定義（`desc` / `deps` / `inputs` / `outputs` / `env` / `platforms`）を表示して終了する | §7.4 |
+| `--force` / `bake clean-cache` | 存在しない。`--force` は無視され、`clean-cache` は未定義タスクとして exit 2 になる | §11 |
+| 並列実行（`--jobs`） | `deps` を解決した順に 1 つずつ実行する。`--jobs=N` は無視され、`--jobs N` は `N` がタスク名と解釈されて exit 2 になる | §8 |
+| `--watch` の影響タスク特定 | 変更のたびに実行計画の全タスクを再実行する | §10.2 |
+| `-f <path>` | 存在しない。`<path>` がタスク名と解釈されて exit 2 になる | §9.1、§11.2 |
 
 ---
 
@@ -25,9 +39,9 @@ Overbake は `bun add -g overbake` でグローバルインストールするタ
 
 | ツール | 特徴 | Overbake との違い |
 |---|---|---|
-| Make | mtime ベース、シェルスクリプト中心 | TS で書ける、コンテンツハッシュ、git checkout で壊れない |
-| npm scripts | 依存なし、インクリメンタル無し | DAG・キャッシュ・watch を内蔵 |
-| just | TS 非対応、キャッシュ無し | TS ネイティブ、インクリメンタル |
+| Make | mtime ベース、シェルスクリプト中心 | TS で書ける、コンテンツハッシュで git checkout に影響されない（予定） |
+| npm scripts | 依存なし、インクリメンタル無し | DAG・watch を内蔵、キャッシュ（予定） |
+| just | TS 非対応、キャッシュ無し | TS ネイティブ、インクリメンタル（予定） |
 | Turborepo | モノレポ前提、JSON 設定 | 単一リポジトリ、TS 設定、軽量 |
 | go-task | YAML 設定 | TS で関数として書ける |
 
@@ -41,10 +55,12 @@ Overbake のスイートスポット: **Bun を採用している中小規模プ
 
 - [x] 依存ライブラリゼロ
 - [x] `Bakefile.ts` を TS で記述、import 不要、`tsconfig` 不要で型補完が効く
-- [ ] cwd から上方向に `Bakefile.ts` を自動探索
-- [ ] `deps` による DAG 解決と並列実行
+- [x] cwd から上方向に `Bakefile.ts` を自動探索
+- [x] `deps` による DAG 解決と逐次実行
+- [ ] 独立したタスクの並列実行 (`--jobs`)
 - [ ] コンテンツハッシュベースのインクリメンタルビルド (`inputs` / `outputs`)
-- [x] `--watch` モードで該当タスクのみ再実行
+- [x] `--watch` モードで変更時に再実行
+- [ ] `--watch` モードで該当タスクのみ再実行
 - [x] `bake init` で初期化、`Bakefile.d.ts` を生成
 - [x] `--dry-run` / `--explain` でデバッグ可能
 
@@ -59,6 +75,8 @@ Overbake のスイートスポット: **Bun を採用している中小規模プ
 ---
 
 ## 3. アーキテクチャ全体図
+
+> **未実装（予定）**: 図の Cache Manager と Executor の並列化は目標とする構成。現在の Executor は実行計画を順に 1 つずつ実行する。
 
 ```mermaid
 flowchart TB
@@ -92,11 +110,13 @@ flowchart TB
     style Cache fill:#E1F5EE
 ```
 
-CLI は単一の Bun プロセスとして起動し、`Bakefile.ts` を import することでタスクを Registry に登録する。Registry の中身を Resolver が DAG に組み立て、Executor が Cache Manager と連携しながら並列実行する。
+CLI は単一の Bun プロセスとして起動し、`Bakefile.ts` を import することでタスクを Registry に登録する。Registry の中身を Resolver が DAG に組み立て、Executor が実行する。Cache Manager との連携と並列実行は予定（未実装）。
 
 ---
 
 ## 4. ファイル構成
+
+> **未実装（予定）**: 以下は当初計画した構成で、現在の `src/` とは一致しない。特に `cache/` と `runtime/scheduler.ts` はまだ存在しない。
 
 ```
 overbake/
@@ -222,7 +242,7 @@ task("build", {
 task("test", {
   deps: ["build"],
   inputs: ["src/**/*.ts", "test/**/*.ts"],
-  // outputs 省略 → 常にキャッシュ無効、毎回実行
+  // 現在は outputs の有無にかかわらず毎回実行（キャッシュは予定）
 }, async () => {
   await Bun.$`bun test`;
 });
@@ -241,11 +261,11 @@ interface TaskOptions {
   desc?: string;
   /** 先に実行する他タスク名の配列 */
   deps?: string[];
-  /** 入力ファイルの glob 配列。指定するとハッシュ判定の対象になる */
+  /** 入力ファイルの glob 配列。--watch の監視対象。ハッシュ判定での利用は予定（未実装） */
   inputs?: string[];
-  /** 出力ファイルの glob 配列。指定するとキャッシュ判定が有効化される */
+  /** 出力ファイルの glob 配列。現在は表示用。キャッシュ判定での利用は予定（未実装） */
   outputs?: string[];
-  /** ハッシュに含める環境変数名の配列 */
+  /** 参照する環境変数名の配列。現在は表示用。ハッシュ判定での利用は予定（未実装） */
   env?: string[];
   /** 実行前フック */
   before?: (ctx: HookContext) => void | Promise<void>;
@@ -587,6 +607,8 @@ fd は `O_APPEND` で開いているため切り詰め後の書き込みは先�
 
 ## 6. 実行フロー(全体シーケンス)
 
+> **未実装（予定）**: 図の Cache Manager とのやり取り。現在は実行計画の全タスクを順に Executor が実行する。
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -626,6 +648,8 @@ sequenceDiagram
 ---
 
 ## 7. インクリメンタルビルド設計(詳細)
+
+> **未実装（予定）**: この章全体。現在はどのタスクも毎回実行する。
 
 ### 7.1 キャッシュキーの構成
 
@@ -720,6 +744,8 @@ $ bake build --explain
 
 ## 8. DAG 解決と並列実行
 
+> **未実装（予定）**: §8.1 の手順 4、§8.2、§8.3。現在は §8.1 の手順 3 で決めた順に 1 つずつ実行する。
+
 ### 8.1 依存解決アルゴリズム
 
 1. 目標タスクから DFS で到達可能なタスクを収集
@@ -767,9 +793,9 @@ flowchart LR
 
 ### 8.4 エラー時の挙動
 
-- デフォルト(fail-fast): 失敗が出たら新規タスクは起動しない。実行中のタスクは完了を待つ
+- デフォルト(fail-fast): 失敗が出たら新規タスクは起動しない。並列実行の導入後は、実行中のタスクの完了を待つ（予定）
 - `--keep-going`: 全タスクを試行、最後に失敗をまとめて報告
-- どちらの場合も exit code は最後の失敗で決まる
+- どちらの場合も exit code は §11.3 に従う
 
 ---
 
@@ -790,7 +816,7 @@ async function discover(startDir: string): Promise<string | null> {
 }
 ```
 
-`.git` 探索と同じ作法。`-f <path>` フラグで明示指定された場合は探索をスキップ。
+`.git` 探索と同じ作法。`-f <path>` フラグで明示指定された場合に探索をスキップする機能は予定（未実装）。
 
 発見した `Bakefile.ts` は、読み込む前に `assertTrustedBakefile`(`src/bakefile/discover.ts`)が所有者と権限を検証する。拒否した場合は `UntrustedBakefileError` を投げ、上位ディレクトリの探索は続けない。条件と対処法は [features/safety.md](features/safety.md) を参照。
 
@@ -821,6 +847,8 @@ sequenceDiagram
 
 ### 10.1 動作概要
 
+> **未実装（予定）**: 図の「影響タスクを特定」「DAG 再計算」「該当タスクのみ実行」。現在は変更のたびに、初回と同じ実行計画の全タスクを再実行する。
+
 ```mermaid
 flowchart TD
     Start[bake build --watch] --> Init[初回実行: 通常通り]
@@ -838,6 +866,8 @@ flowchart TD
 ```
 
 ### 10.2 影響タスク特定ロジック
+
+> **未実装（予定）**: この節全体。
 
 変更されたファイルパス `f` に対して:
 
@@ -863,7 +893,7 @@ flowchart TD
 | `bake init` | Bakefile.ts と Bakefile.d.ts を生成、.gitignore 追記 |
 | `bake --help` | グローバルヘルプ |
 | `bake --help <task>` | タスク詳細(deps/inputs/outputs/env を含む) |
-| `bake clean-cache` | `.overbake/cache.json` を削除 |
+| `bake clean-cache` | **未実装（予定）** `.overbake/cache.json` を削除 |
 | `bake doctor` | Bakefile.ts の静的検証（タスクは実行しない） |
 | `bake ps` | 起動中デーモンの一覧 |
 | `bake stop <task>` / `bake stop --all` | デーモンの停止 |
@@ -874,15 +904,15 @@ flowchart TD
 
 | フラグ | 効果 |
 |---|---|
-| `-f <path>` | Bakefile を明示指定 |
+| `-f <path>` | **未実装（予定）** Bakefile を明示指定 |
 | `--watch` | watch モード |
 | `--dry-run` | 実行計画だけ表示、副作用なし |
-| `--explain` | キャッシュ判定の理由を表示 |
-| `--force` | キャッシュ無視、強制再実行 |
-| `--jobs N` | 並列度指定 |
+| `--explain` | タスク定義を表示、副作用なし。キャッシュ判定の理由の表示は予定（未実装） |
+| `--force` | **未実装（予定）** キャッシュ無視、強制再実行 |
+| `--jobs N` | **未実装（予定）** 並列度指定 |
 | `--keep-going` | 失敗しても他タスクを継続 |
 | `--quiet` | タスク出力を抑制 |
-| `--verbose` | ハッシュ判定の詳細も出力 |
+| `--verbose` | 実行対象・ルート・作業ディレクトリ・実行順も出力。ハッシュ判定の詳細は予定（未実装） |
 | `-d` / `--daemon` | タスクをバックグラウンドのデーモンとして起動 |
 | `--yes` / `-y` | `confirm:` の確認をスキップ |
 | `--` | 以降をタスクへの引数として `argv` に渡す |
@@ -1031,6 +1061,8 @@ class Registry {
 
 ### 14.2 実行計画
 
+> **未実装（予定）**: `cached` と `reasons`。
+
 ```typescript
 interface ExecutionPlan {
   target: string;
@@ -1043,6 +1075,8 @@ interface ExecutionPlan {
 ---
 
 ## 15. ハッシュキー組成の可視化
+
+> **未実装（予定）**: §7 のキャッシュで使うハッシュの設計。
 
 <svg viewBox="0 0 680 380" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="hash-title hash-desc">
   <title id="hash-title">TaskHash の組成</title>
@@ -1112,11 +1146,11 @@ interface ExecutionPlan {
 | 同名タスクの二重登録 | exit 2、両方のソース位置を表示 | サイレント上書きはバグ源 |
 | 循環依存 | exit 2、循環パスを表示 | DFS で訪問中フラグ検出 |
 | `deps` に存在しないタスク名 | exit 2 | 早期失敗 |
-| `outputs` 宣言ありで実体が消えた | キャッシュ無効化、再実行 | `rm -rf dist` 後の挙動として自然 |
-| `inputs` の glob が 0 件マッチ | 警告、ハッシュは空文字列扱い | エラーにはしない(ファイル生成前のタスクもある) |
+| `outputs` 宣言ありで実体が消えた | **未実装（予定）** キャッシュ無効化、再実行 | `rm -rf dist` 後の挙動として自然 |
+| `inputs` の glob が 0 件マッチ | `bake doctor` が警告。ハッシュを空文字列扱いにするのは予定（未実装） | エラーにはしない(ファイル生成前のタスクもある) |
 | `fn` 省略 + `outputs` 指定 | 設定エラー | メタタスクは出力を持たない |
 | watch モード中の Bakefile.ts 変更 | プロセス再起動を案内 | グラフ再構築は複雑、MVP では対応しない |
-| 並列実行中のタスクが同じファイルに書く | 検出しない、ユーザー責任 | 静的解析は重い、ドキュメントで注意喚起 |
+| 並列実行中のタスクが同じファイルに書く | **未実装（予定）** 検出しない、ユーザー責任 | 静的解析は重い、ドキュメントで注意喚起 |
 
 ---
 
@@ -1130,11 +1164,10 @@ interface ExecutionPlan {
 [build]   started
 [build]   src/index.ts:5:1: warning: ...
 [build]   ✓ done (340ms)
-[test]    cache hit, skipped
 ```
 
-- 並列実行中は各タスクの出力を `[task-name]` プレフィックス付きで行バッファリング
-- `--verbose` 時は `[task] cache miss: fn.toString() changed` のような判定理由も出る
+- **未実装（予定）** 並列実行中は各タスクの出力を `[task-name]` プレフィックス付きで行バッファリング
+- **未実装（予定）** キャッシュでスキップしたタスクは `[test]    cache hit, skipped` と出し、`--verbose` 時は `[task] cache miss: fn.toString() changed` のような判定理由も出す
 - 色付け: 成功=緑、スキップ=灰、失敗=赤、警告=黄。`NO_COLOR` 環境変数を尊重
 
 ---
@@ -1171,6 +1204,8 @@ interface ExecutionPlan {
 
 ### Phase 3: 並列実行と失敗制御
 
+> **未実装（予定）**: 並列実行と `--jobs`。`--keep-going` と fail-fast は逐次実行で実装済み。
+
 14. `runtime/scheduler.ts`: 依存充足ベーススケジューラ
 15. `--jobs`、`--keep-going`、fail-fast の状態遷移
 16. 並列ログの prefix 出力
@@ -1178,6 +1213,8 @@ interface ExecutionPlan {
 完了条件: 独立タスクが `--jobs 2` 以上で並列実行され、失敗時の挙動が仕様通りになる。
 
 ### Phase 4: インクリメンタルビルド
+
+> **未実装（予定）**: `--dry-run` と、タスク定義を表示する `--explain` を除く全て。
 
 17. `cache/glob.ts`: inputs/outputs 展開
 18. `cache/hash.ts`: TaskHash とファイルハッシュ計算
@@ -1188,6 +1225,8 @@ interface ExecutionPlan {
 完了条件: inputs 変更なしの 2 回目実行が cache hit でスキップされ、変更時は再実行される。
 
 ### Phase 5: Watch
+
+> **未実装（予定）**: `watch/impact.ts` による影響タスクの特定。
 
 22. `watch/impact.ts`: 変更ファイルから影響タスクを特定
 23. `watch/debounce.ts`: 変更イベント集約
@@ -1239,10 +1278,10 @@ interface ExecutionPlan {
 - [ ] `bake init` で生成した Bakefile.ts が `bake build` で実行できる
 - [ ] `inputs` を変更しないと 2 回目以降は cache hit でスキップされる
 - [ ] `inputs` を変更すると再実行される
-- [ ] `deps` 経由で依存タスクが先に実行される
+- [x] `deps` 経由で依存タスクが先に実行される
 - [ ] 独立タスクが `--jobs 2` 以上で並列実行される
-- [ ] 循環依存が exit 2 で報告される
-- [ ] `bake build --watch` で src/ の変更を拾って再実行される
+- [x] 循環依存が exit 2 で報告される
+- [x] `bake build --watch` で src/ の変更を拾って再実行される
 - [ ] `bake build --explain` で再実行の理由が表示される
 - [ ] `bun add -g overbake` で実機にインストールでき、任意のディレクトリで動く
 

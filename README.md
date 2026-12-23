@@ -6,7 +6,7 @@ Bun 製の TypeScript タスクランナー。`Bakefile.ts` で型補完が効�
 
 - **TypeScript で書ける**: `Bakefile.ts` に関数型 API でタスクを定義
 - **型補完が効く**: import 不要、`tsconfig.json` 不要で IDE 補完が動作
-- **依存関係解決 (DAG)**: `deps` で他のタスクを指定すると自動で順序を決定
+- **依存関係解決 (DAG)**: `deps` で他のタスクを指定すると自動で順序を決定し、1 つずつ順に実行
 - **TaskContext API**: ファイル操作、コマンド実行などのユーティリティを提供
 - **まとめて実行 (`ctx.runEach` / `task.each`)**: 複数タスク・コマンドを順に実行し、出力を抑えて失敗だけ表示。`task.each` で宣言すると工程が `--graph` 出力にも現れる（[詳細](docs/features/run-each.md)）
 - **長時間サービス (`task.service`)**: DB / dev サーバ / worker などを宣言的に定義。ready 判定（log / port / check）と失敗時の指数バックオフ再起動を持つ（[詳細](docs/features/service.md)）
@@ -65,7 +65,7 @@ bake
 # 実行計画を表示するだけで、タスク関数は実行しない
 bake build --dry-run
 
-# 各タスクの desc / deps / inputs / outputs / env を表示する
+# 各タスクの定義（desc / deps / inputs / outputs / env / platforms）を表示するだけで、タスク関数は実行しない
 bake build --explain
 
 # 依存グラフを mermaid 形式で出力（タスクを実行しない）
@@ -79,7 +79,7 @@ bake build --graph=dot
 # 全タスクの依存グラフを出力（タスク指定なし）
 bake --graph
 
-# 初回実行後、inputs に指定されたファイルの変更を監視して自動再実行
+# 初回実行後、inputs に指定されたファイルの変更を監視し、依存タスクも含めて全て再実行
 # inputs 未指定の場合は Bakefile.ts を監視対象にする
 bake build --watch
 
@@ -259,12 +259,16 @@ Docker でファイルの所有者と実行ユーザーが異なる場合など�
 | `desc` | タスク説明 |
 | `deps` | 依存タスク（文字列配列） |
 | `inputs` | 監視対象ファイル（`--watch` で使用） |
-| `outputs` | タスク出力ファイル |
-| `env` | 環境変数名（参照用） |
+| `outputs` | タスク出力ファイル（`--explain` / `--help <task>` での表示用） |
+| `env` | 環境変数名（`--explain` / `--help <task>` での表示用） |
 | `confirm` | 実行前の確認プロンプト。文字列または文字列配列。`--yes` / `-y` フラグで確認をスキップ |
 | `platforms` | 実行対象 OS（`NodeJS.Platform` 配列）。指定なしは全 OS で実行。例: `["darwin", "linux"]`。対象外 OS では自動的にスキップされる |
 | `before` | タスク実行前のフック |
 | `after` | タスク実行後のフック |
+
+> `inputs` / `outputs` / `env` を指定しても、タスクは毎回実行されます。入力が変わらないタスクを省略する
+> キャッシュと、独立したタスクの並列実行（`--jobs`）は未実装で、将来の予定です
+> （[設計書の実装状況](docs/design.md#実装状況)）。
 
 ## サービスと起動順 (`task.service` / `task.compose`)
 
