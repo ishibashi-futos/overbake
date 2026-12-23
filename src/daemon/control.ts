@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { readTextIfExists } from "../shared/read-text.ts";
 import { logFile } from "./paths.ts";
 import {
@@ -200,8 +200,14 @@ export function readLogTail(
   return collected.slice(-lines).join("\n");
 }
 
+/** ログの現在のサイズ（バイト）。無ければ 0 */
+export function logSize(root: string, name: string): number {
+  return statSync(logFile(root, name), { throwIfNoEntry: false })?.size ?? 0;
+}
+
 /**
- * ログファイルへの追記を監視し、追記分を callback へ渡す。
+ * ログの offset バイト目以降への追記を監視し、追記分を callback へ渡す。
+ * 末尾の表示に続けて追従するときは、表示中の追記を取りこぼさないよう、末尾を読む前の logSize を渡す。
  * 返り値の関数を呼ぶと監視を停止する。
  *
  * デーモンは長寿命の fd で追記し続けるため `fs.watch` の変更イベントが発火しないことがある。
@@ -211,20 +217,19 @@ export function readLogTail(
 export function followLog(
   root: string,
   name: string,
+  offset: number,
   onAppend: (text: string) => void,
   intervalMs: number = LOG_FOLLOW_INTERVAL_MS,
 ): () => void {
-  const path = logFile(root, name);
-  let offset = existsSync(path) ? statSync(path).size : 0;
+  let position = offset;
 
   const read = (): void => {
-    if (!existsSync(path)) return;
-    const size = statSync(path).size;
+    const size = logSize(root, name);
     // ログが切り詰められた場合は先頭から読み直す
-    if (size < offset) offset = 0;
-    if (size === offset) return;
-    const buffer = readFileSync(path).subarray(offset, size);
-    offset = size;
+    if (size < position) position = 0;
+    if (size === position) return;
+    const buffer = readFileSync(logFile(root, name)).subarray(position, size);
+    position = size;
     onAppend(buffer.toString("utf-8"));
   };
 

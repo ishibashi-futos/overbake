@@ -7,6 +7,7 @@ import { TaskRegistry } from "../bakefile/registry.ts";
 import {
   type DaemonRecord,
   followLog,
+  logSize,
   readLogTail,
   renderDaemonList,
   stopAllDaemons,
@@ -353,6 +354,7 @@ export async function main(args: string[]): Promise<void> {
           2,
         );
       }
+      const offset = logSize(root, command.taskName);
       const tail = readLogTail(root, command.taskName, command.lines);
       if (tail === null) {
         throw new CliError(
@@ -362,7 +364,9 @@ export async function main(args: string[]): Promise<void> {
       }
       if (tail !== "") console.log(tail);
       if (command.follow) {
-        followLog(root, command.taskName, (text) => process.stdout.write(text));
+        followLog(root, command.taskName, offset, (text) =>
+          process.stdout.write(text),
+        );
         // Ctrl+C まで待機
         await new Promise<void>(() => {});
       }

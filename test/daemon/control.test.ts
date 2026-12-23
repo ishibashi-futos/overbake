@@ -3,6 +3,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import {
   followLog,
   formatUptime,
+  logSize,
   readLogTail,
   renderDaemonList,
   signalTree,
@@ -143,13 +144,18 @@ describe("readLogTail / followLog", () => {
     );
   });
 
-  test("followLog は追記分だけを渡す", async () => {
+  test("followLog は指定した位置以降の追記分だけを渡す", async () => {
     mkdirSync(`${tmp.path}/.overbake/logs`, { recursive: true });
     const path = logFile(tmp.path, "dev");
     appendFileSync(path, "before\n");
 
+    const offset = logSize(tmp.path, "dev");
+    // 位置を記録してから追従を始めるまでの間の追記も取りこぼさない
+    appendFileSync(path, "between\n");
     const received: string[] = [];
-    const stop = followLog(tmp.path, "dev", (text) => received.push(text));
+    const stop = followLog(tmp.path, "dev", offset, (text) =>
+      received.push(text),
+    );
 
     appendFileSync(path, "after\n");
     // fs.watch のイベント到達を待つ
@@ -159,7 +165,7 @@ describe("readLogTail / followLog", () => {
     }
     stop();
 
-    expect(received.join("")).toBe("after\n");
+    expect(received.join("")).toBe("between\nafter\n");
   });
 });
 
