@@ -42,17 +42,6 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: TEMP measure
-        shell: bash
-        run: |
-          bun scripts/temp-rm.ts retry
-          bun scripts/temp-rm.ts serial
-          for i in 1 2 3 4 5 6 7 8; do bun scripts/temp-rm.ts load$i & done; wait
-          for i in 1 2 3 4 5 6 7 8; do bun test test/daemon/spawn.test.ts --rerun-each=30 > s$i.txt 2>&1 & done; wait
-          grep -hE '^error' s*.txt | sed 's/spawn-.*//' | sort | uniq -c | sed 's/^/STRESS /'
-          f=$(grep -l '^error' s*.txt | head -1); [ -z "$f" ] || grep -m1 -B12 -A12 '^error' "$f" | sed 's/^/SAMPLE /'
-          rm -f s*.txt
-
       - name: Typecheck (bake typecheck)
         run: bun src/cli/main.ts typecheck
 
