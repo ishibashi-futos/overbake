@@ -140,10 +140,14 @@ URL は認証情報を含むことがあるため表示しません。
 リポジトリでは [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases) を有効にして使います。
 公開した時点でタグと配布ファイルが固定され、以後は追加も差し替えもできません（タイトルとノートは編集できます）。
 
-1. `package.json` の `version` を更新して master に入れ、同じバージョンのタグを push する:
+1. `package.json` の `version` を更新して master に入れる
+2. master の CI（Linux / Windows）の成功を確認し、同じコミットを手元の Mac（Apple Silicon）で確認する。
+   CI の macOS ジョブはタグの push でしか動かないため、macOS だけの不具合はここで見つける:
+   `bun install --frozen-lockfile && zsh scripts/sanity.sh`
+3. 確認したコミットに、`version` と同じバージョンのタグを付けて push する:
    `git tag vX.Y.Z && git push origin vX.Y.Z`
-2. CI の完了後、[Releases](https://github.com/ishibashi-futos/overbake/releases) にできた下書きのノートを編集する
-3. 下書きを公開する
+4. CI の完了後、[Releases](https://github.com/ishibashi-futos/overbake/releases) にできた下書きのノートを編集する
+5. 下書きを公開する
 
 「Draft a new release」の画面から先に公開しないでください。配布ファイルのないリリースが固定され、
 そのバージョンは使えなくなります。CI をやり直すと下書きのノートは自動生成の内容に戻るため、ノートは CI の完了後に編集します。
