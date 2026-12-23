@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { CliError } from "../cli/error.ts";
-import type { FetchLike } from "./fetch.ts";
+import { type FetchLike, withNetworkError } from "./fetch.ts";
 
 /** 旧バイナリの退避ファイル名に付ける接尾辞（`bake.exe.old-1234`）。 */
 const BACKUP_SUFFIX = ".old-";
@@ -181,17 +181,12 @@ export async function installBinary(
 
   let tmpDir: string | undefined;
   try {
-    let response: Response;
-    try {
-      response = await fetchImpl(downloadUrl, {
+    const failure = "バイナリをダウンロードできませんでした";
+    const response = await withNetworkError(failure, downloadUrl, () =>
+      fetchImpl(downloadUrl, {
         headers: { "User-Agent": "overbake-bake-updater" },
-      });
-    } catch {
-      throw new CliError(
-        "ネットワークエラー: バイナリをダウンロードできませんでした",
-        1,
-      );
-    }
+      }),
+    );
 
     if (!response.ok) {
       throw new CliError(
@@ -200,7 +195,11 @@ export async function installBinary(
       );
     }
 
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    const bytes = new Uint8Array(
+      await withNetworkError(failure, downloadUrl, () =>
+        response.arrayBuffer(),
+      ),
+    );
     verifySha256(bytes, expectedSha256);
 
     try {

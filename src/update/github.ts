@@ -1,5 +1,5 @@
 import { CliError } from "../cli/error.ts";
-import type { FetchLike } from "./fetch.ts";
+import { describeCause, type FetchLike, withNetworkError } from "./fetch.ts";
 
 const RELEASE_API_URL =
   "https://api.github.com/repos/ishibashi-futos/overbake/releases/latest";
@@ -37,15 +37,10 @@ const REQUEST_HEADERS: Record<string, string> = {
 export async function fetchLatestRelease(
   fetchImpl: FetchLike = fetch,
 ): Promise<LatestRelease> {
-  let response: Response;
-  try {
-    response = await fetchImpl(RELEASE_API_URL, { headers: REQUEST_HEADERS });
-  } catch {
-    throw new CliError(
-      "ネットワークエラー: 最新リリースを取得できませんでした",
-      1,
-    );
-  }
+  const failure = "最新リリースを取得できませんでした";
+  const response = await withNetworkError(failure, RELEASE_API_URL, () =>
+    fetchImpl(RELEASE_API_URL, { headers: REQUEST_HEADERS }),
+  );
 
   if (response.status === 404) {
     throw new CliError("リリースがまだ公開されていません", 1);
@@ -57,11 +52,18 @@ export async function fetchLatestRelease(
     );
   }
 
+  // 本文の受信失敗（通信）と JSON の解析失敗（内容）を区別するため、分けて行う。
+  const text = await withNetworkError(failure, RELEASE_API_URL, () =>
+    response.text(),
+  );
   let body: GitHubReleaseResponse;
   try {
-    body = (await response.json()) as GitHubReleaseResponse;
-  } catch {
-    throw new CliError("GitHub API のレスポンスを解析できませんでした", 1);
+    body = JSON.parse(text) as GitHubReleaseResponse;
+  } catch (error) {
+    throw new CliError(
+      `GitHub API のレスポンスを解析できませんでした: ${describeCause(error)}`,
+      1,
+    );
   }
 
   const tagName = body.tag_name;
