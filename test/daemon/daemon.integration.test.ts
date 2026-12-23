@@ -195,6 +195,35 @@ describe("daemon 統合", () => {
   );
 
   test(
+    "シェルを挟んで起動したプロセスも stop で停止する",
+    async () => {
+      writeFixtures(tmp.path);
+      const shell =
+        process.platform === "win32"
+          ? ["cmd", ["/c", "bun forever.ts"]]
+          : ["sh", ["-c", "bun forever.ts; exit $?"]];
+      writeFileSync(
+        resolve(tmp.path, "Bakefile.ts"),
+        `task("serve", ({ cmd }) => cmd(...${JSON.stringify(shell)}));\n`,
+      );
+
+      const start = await runCli(tmp.path, ["-d", "serve"]);
+      expect(start.code).toBe(0);
+      const childPidFile = resolve(tmp.path, "child.pid");
+      const descendantPid = Number(await waitForFile(childPidFile, 15000));
+
+      try {
+        const stop = await runCli(tmp.path, ["stop", "serve"]);
+        expect(stop.code).toBe(0);
+        await waitUntil(() => !isAlive(descendantPid), 5000);
+      } finally {
+        if (isAlive(descendantPid)) process.kill(descendantPid, "SIGKILL");
+      }
+    },
+    TIMEOUT_MS,
+  );
+
+  test(
     "同名デーモンの二重起動は exit 2 で拒否する",
     async () => {
       writeFixtures(tmp.path);
