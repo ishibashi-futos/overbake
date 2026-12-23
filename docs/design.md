@@ -818,6 +818,8 @@ async function discover(startDir: string): Promise<string | null> {
 
 `.git` 探索と同じ作法。`-f <path>` フラグで明示指定された場合に探索をスキップする機能は予定（未実装）。
 
+発見した `Bakefile.ts` は、読み込む前に `assertTrustedBakefile`(`src/bakefile/discover.ts`)が所有者と権限を検証する。拒否した場合は `UntrustedBakefileError` を投げ、上位ディレクトリの探索は続けない。条件と対処法は [features/safety.md](features/safety.md) を参照。
+
 ### 9.2 グローバル注入の順序
 
 ```mermaid
@@ -921,7 +923,7 @@ flowchart TD
 
 - `0`: 全タスク成功
 - `1`: タスク実行失敗、および `2` に該当しないその他のエラー
-- `2`: 設定エラー。`CliError`(明示的に exitCode 2 で throw されたもの)と、`BakefileNotFoundError`(Bakefile.ts 不在) / `DuplicateDefaultTaskError` / `WildcardNoMatchError` / `TaskNotFoundError`(未定義タスク参照) / `CircularDependencyError`(循環依存)
+- `2`: 設定エラー。`CliError`(明示的に exitCode 2 で throw されたもの)と、`BakefileNotFoundError`(Bakefile.ts 不在) / `UntrustedBakefileError`(Bakefile.ts の所有者・権限による拒否) / `DuplicateDefaultTaskError` / `WildcardNoMatchError` / `TaskNotFoundError`(未定義タスク参照) / `CircularDependencyError`(循環依存)
 
 SIGINT (Ctrl+C) 受信時の終了コードを制御する処理は実装されていない(`grep -rn "SIGINT" src/` の該当箇所は `task.compose` の子プロセス停止処理のみで、CLI 全体の終了コードには関与しない)。
 
@@ -1139,6 +1141,8 @@ interface ExecutionPlan {
 | ケース | 挙動 | 根拠 |
 |---|---|---|
 | `Bakefile.ts` が見つからない | exit 2、`bake init` を案内 | 親切なエラー UX |
+| `Bakefile.ts` か親ディレクトリが他ユーザー所有、または誰でも書き込める | exit 2、理由を表示(POSIX のみ) | 他人が用意・改変したコードを実行しない |
+| `ctx.rm` の対象がプロジェクトルートの外、またはルート自身 | 例外(タスク失敗、exit 1) | パスの組み立てミスによる誤削除を防ぐ |
 | 同名タスクの二重登録 | exit 2、両方のソース位置を表示 | サイレント上書きはバグ源 |
 | 循環依存 | exit 2、循環パスを表示 | DFS で訪問中フラグ検出 |
 | `deps` に存在しないタスク名 | exit 2 | 早期失敗 |

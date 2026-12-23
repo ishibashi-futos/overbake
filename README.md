@@ -41,7 +41,8 @@ bake update --check  # 確認のみ。ダウンロード・置き換えは行わ
 bake update --force  # 同一/新しいバージョンでも再インストールする
 ```
 
-詳細は [docs/features/self-update.md](docs/features/self-update.md) を参照してください。
+ダウンロードしたバイナリは SHA-256 を検証し、一致した場合だけ置き換えます。検証できない場合は更新を中止し、
+既存の `bake` をそのまま残します。詳細は [docs/features/self-update.md](docs/features/self-update.md) を参照してください。
 
 ## How to Use
 
@@ -212,6 +213,17 @@ task.compose(
 );
 ```
 
+### Bakefile.ts の所有者と権限
+
+`Bakefile.ts` は読み込むだけでコードが実行されるため、macOS / Linux では次の場合に読み込みを拒否し、
+exit 2 で終了します。
+
+- `Bakefile.ts` またはその親ディレクトリが、`bake` を実行しているユーザーの所有ではない（root で実行した場合は確認しない）
+- `Bakefile.ts` またはその親ディレクトリに、誰でも書き込める（sticky bit 付きのディレクトリは許可）
+
+Docker でファイルの所有者と実行ユーザーが異なる場合などは `Untrusted Bakefile ...` と表示されます。
+対処法は [docs/features/safety.md](docs/features/safety.md) を参照してください。
+
 ### TaskContext API
 
 タスク関数の引数 `ctx` には以下のメソッドが含まれます。
@@ -223,7 +235,7 @@ task.compose(
 | `ctx.cwd` | 現在の作業ディレクトリ |
 | `ctx.signal` | `AbortSignal`。`task.compose` / `task.service` 配下で停止・再起動するとき abort される。`ctx.cmd` は自動でこれに従う |
 | `ctx.cmd(command, args, options)` | コマンド実行。失敗時は例外をスロー |
-| `ctx.rm(path, options)` | ファイル・ディレクトリ削除（`recursive`, `force` オプション） |
+| `ctx.rm(path, options)` | ファイル・ディレクトリ削除（`recursive`, `force` オプション）。プロジェクトルートの外とルート自身は削除できず例外になる（[詳細](docs/features/safety.md#ctxrm-の削除範囲)） |
 | `ctx.exists(path)` | ファイル・ディレクトリが存在するかチェック |
 | `ctx.resolve(...segments)` | パスを解決（相対パス → 絶対パス） |
 | `ctx.log(...args)` | ログ出力 |

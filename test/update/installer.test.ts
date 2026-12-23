@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
   existsSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   statSync,
@@ -71,6 +72,34 @@ describe("installBinary", () => {
     expect(leftovers).toEqual([]);
     // 既存バイナリは保持される
     expect(readFileSync(target, "utf8")).toBe("old");
+  });
+
+  test("leaves no temp directory behind on success", async () => {
+    const target = join(tmp.path, "bake");
+    writeFileSync(target, "old");
+
+    await installBinary(GITHUB_URL, target, {
+      fetch: bytesFetch("new"),
+      expectedSha256: sha256Hex("new"),
+    });
+
+    expect(readdirSync(tmp.path)).toEqual(["bake"]);
+  });
+
+  test("removes the downloaded file and temp directory when placement fails", async () => {
+    // ディレクトリへはファイルを rename できないため、ダウンロード後の配置だけが失敗する
+    const target = join(tmp.path, "bake");
+    mkdirSync(target);
+
+    await expect(
+      installBinary(GITHUB_URL, target, {
+        fetch: bytesFetch("new"),
+        expectedSha256: sha256Hex("new"),
+        platform: "linux",
+      }),
+    ).rejects.toThrow();
+
+    expect(readdirSync(tmp.path)).toEqual(["bake"]);
   });
 
   test("rejects when expectedSha256 is missing or mismatches", async () => {
