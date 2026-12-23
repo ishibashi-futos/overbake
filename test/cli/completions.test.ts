@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   generateBashCompletion,
   generateFishCompletion,
+  generatePowerShellCompletion,
   generateZshCompletion,
 } from "../../src/cli/completions.ts";
 
@@ -212,5 +213,15 @@ describe("シェル補完 (#16) - 補完スクリプト生成", () => {
     expect(script).toContain("-l follow");
     expect(script).toContain("-s f");
     expect(script).toContain("-s n");
+  });
+
+  test("bash / fish の completions の後では powershell も補完する", () => {
+    expect(generateBashCompletion()).toContain('"zsh bash fish powershell"');
+    expect(generateFishCompletion()).toContain("'zsh bash fish powershell'");
+  });
+
+  test("generatePowerShellCompletion は ASCII だけで構成される", () => {
+    // Windows PowerShell 5.1 は BOM なし UTF-8 を ANSI として読み、日本語があると壊れる
+    expect(generatePowerShellCompletion()).toMatch(/^[\x20-\x7e\n]+$/);
   });
 });

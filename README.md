@@ -128,6 +128,7 @@ bake --help build
 bake completions zsh > ~/.zsh/completions/_bake   # zsh
 bake completions bash > ~/.bash_completion.d/bake # bash
 bake completions fish > ~/.config/fish/completions/bake.fish # fish
+bake completions powershell | Out-String | Invoke-Expression # PowerShell（$PROFILE に追記する）
 
 # bake を最新の GitHub Release に更新する
 bake update
@@ -138,6 +139,9 @@ bake update --force  # 同一/新しいバージョンでも再インストー�
 bake --version
 bake -v
 ```
+
+PowerShell の補完は Windows PowerShell 5.1 と PowerShell 7 以降に対応しています。上の 1 行を `$PROFILE` に
+追記すると、次に開いたセッションから有効になります。
 
 TTY で実行すると、ターミナルのタイトルバーに `🍞 overbake - <コマンド名>`（例: `bake dev` なら
 `🍞 overbake - dev`）を表示します。`bake` をタスク名なし（デフォルトタスク）で実行した場合は

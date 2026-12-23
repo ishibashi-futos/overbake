@@ -303,7 +303,7 @@ task.compose("dev-all", db, [api, task.service("poller", poll)]);
 | `bake doctor` | `Bakefile.ts` を静的検証（タスクは実行しない。§6 参照） |
 | `bake glaze [path]` | `Bakefile.ts`（既定 `./Bakefile.ts`）をフォーマット |
 | `bake glaze --check [path]` | フォーマット崩れの有無だけ確認（書き込まない） |
-| `bake completions <shell>` | シェル補完スクリプトを出力（`zsh` / `bash` / `fish`） |
+| `bake completions <shell>` | シェル補完スクリプトを出力（`zsh` / `bash` / `fish` / `powershell`） |
 | `bake update` | `bake` 自身を GitHub の最新リリースへ更新（SHA-256 が一致した場合だけ置き換える） |
 | `bake update --check` | 確認のみ（ダウンロード・置き換えなし） |
 | `bake update --force` | 同一/新しいバージョンでも再インストール |

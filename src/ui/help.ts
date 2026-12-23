@@ -69,7 +69,7 @@ Commands:
   glaze --check [path]   Check formatting without writing
   --help                 Show this help message
   --help <task>          Show help for a specific task
-  completions <shell>    Output shell completion script (zsh/bash/fish)
+  completions <shell>    Output shell completion script (zsh/bash/fish/powershell)
   update                 Update bake to the latest GitHub release
   update --check         Check for a newer release without installing
   update --force         Reinstall even when already up to date
