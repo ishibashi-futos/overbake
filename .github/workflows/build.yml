@@ -121,7 +121,8 @@ jobs:
     name: Attach binaries to GitHub Release
     needs: [build, build-macos]
     if: github.ref_type == 'tag'
-    runs-on: ubuntu-latest
+    # 配布ファイルの受け取りと添付だけなので、1 CPU の軽量ランナーで足りる。
+    runs-on: ubuntu-slim
     permissions:
       contents: write
 
