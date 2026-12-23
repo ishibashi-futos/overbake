@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { runGlaze } from "../../src/cli/glaze.ts";
 import { main } from "../../src/cli/main.ts";
@@ -75,6 +75,25 @@ describe("runGlaze", () => {
     expect(() => runGlaze("missing.ts", false)).toThrow(
       expect.objectContaining({ exitCode: 2 }),
     );
+  });
+
+  test("ディレクトリを指定すると exit 2 のエラーで、配下を整形しない", () => {
+    mkdirSync("sub");
+    writeFileSync("sub/other.ts", MESSY);
+    for (const dir of [".", "sub"]) {
+      expect(() => runGlaze(dir, false)).toThrow(
+        expect.objectContaining({ exitCode: 2 }),
+      );
+    }
+    expect(read()).toBe(MESSY);
+    expect(read("sub/other.ts")).toBe(MESSY);
+  });
+
+  test("- で始まるファイル名をオプションとして解釈しない", () => {
+    writeFileSync("-c.ts", MESSY);
+    expect(runGlaze("./-c.ts", false)).toBe(0);
+    expect(read("-c.ts")).toBe(FORMATTED);
+    expect(read()).toBe(MESSY);
   });
 
   testIfPosix("信頼できない Bakefile.ts は整形しない", () => {

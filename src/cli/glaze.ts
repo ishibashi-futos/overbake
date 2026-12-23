@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { assertTrustedBakefile } from "../bakefile/discover.ts";
 import { CliError } from "./error.ts";
@@ -19,7 +19,8 @@ export function runGlaze(filePath: string | undefined, check: boolean): number {
   const display = filePath ?? "Bakefile.ts";
   const target = resolve(display);
 
-  if (!existsSync(target)) {
+  // ディレクトリを渡すと bun fmt が配下を全て整形するため、ファイルだけを受け付ける
+  if (!statSync(target, { throwIfNoEntry: false })?.isFile()) {
     if (filePath) {
       throw new CliError(`ファイルが見つかりません: ${display}`, 2);
     }
@@ -35,7 +36,10 @@ export function runGlaze(filePath: string | undefined, check: boolean): number {
   // --check は「Run bun fmt」と案内するため、ファイル名だけを出す --list-different を使う
   if (check) args.push("--list-different");
 
-  const result = spawnSync(process.execPath, [...args, basename(target)], {
+  // "-" で始まるファイル名がオプションとして解釈されないよう "./" を付ける
+  args.push(`./${basename(target)}`);
+
+  const result = spawnSync(process.execPath, args, {
     cwd: dirname(target),
     env: { ...process.env, BUN_BE_BUN: "1" },
     stdio: "inherit",
