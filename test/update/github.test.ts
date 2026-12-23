@@ -17,7 +17,6 @@ describe("fetchLatestRelease", () => {
           {
             name: "bake-linux-x64",
             browser_download_url: "https://example.com/bake-linux-x64",
-            digest: `sha256:${"a".repeat(64)}`,
           },
           {
             name: "bake-darwin-arm64",
@@ -33,7 +32,6 @@ describe("fetchLatestRelease", () => {
     expect(release.assets[0]).toEqual({
       name: "bake-linux-x64",
       browserDownloadUrl: "https://example.com/bake-linux-x64",
-      digest: "a".repeat(64),
     });
   });
 

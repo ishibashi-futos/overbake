@@ -1,8 +1,13 @@
 import { CliError } from "../cli/error.ts";
 import { isEmbeddedEntry } from "../daemon/spawn.ts";
 import { BAKE_VERSION } from "../version.ts";
+import { ATTESTATION_ASSET, attestedSha256 } from "./attestation.ts";
 import { type FetchLike, withNetworkError } from "./fetch.ts";
-import { fetchLatestRelease, type LatestRelease } from "./github.ts";
+import {
+  fetchLatestRelease,
+  type LatestRelease,
+  type ReleaseAsset,
+} from "./github.ts";
 import {
   currentBinaryPath,
   installBinary,
@@ -25,6 +30,7 @@ export interface UpdateDeps {
   currentBinaryPath: typeof currentBinaryPath;
   isStandalone: () => boolean;
   fetch: FetchLike;
+  attestedSha256: typeof attestedSha256;
 }
 
 const DEFAULT_DEPS: UpdateDeps = {
@@ -33,97 +39,40 @@ const DEFAULT_DEPS: UpdateDeps = {
   currentBinaryPath,
   isStandalone: () => isEmbeddedEntry(process.argv[1]),
   fetch,
+  attestedSha256,
 };
 
-const CHECKSUM_FILENAMES = [
-  "checksums.txt",
-  "SHA256SUMS",
-  "SHA256SUMS.txt",
-] as const;
-
-/**
- * チェックサムテキストから対象アセットの SHA-256（64桁16進）を抽出する。
- * `sha256sum` 形式（`<hex>  <filename>` / `<hex> *<filename>`）と、
- * 単一ハッシュのみの `.sha256` ファイルの両方に対応する。
- */
-export function parseChecksumForAsset(
-  text: string,
-  assetName: string,
-): string | null {
-  const lines = text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0 && !l.startsWith("#"));
-
-  for (const line of lines) {
-    const match = /^([0-9a-f]{64})\s+\*?(.+)$/i.exec(line);
-    if (match?.[1] && match[2]?.trim() === assetName) {
-      return match[1].toLowerCase();
-    }
+/** リリースからアセットを探す。添付されていなければ CliError(1)。 */
+function requireAsset(release: LatestRelease, name: string): ReleaseAsset {
+  const asset = release.assets.find((a) => a.name === name);
+  if (!asset) {
+    throw new CliError(
+      `リリース ${release.tagName} に ${name} が添付されていません`,
+      1,
+    );
   }
-
-  if (lines.length === 1 && /^[0-9a-f]{64}$/i.test(lines[0] ?? "")) {
-    return (lines[0] as string).toLowerCase();
-  }
-
-  return null;
+  return asset;
 }
 
-/**
- * リリース情報から対象アセットの期待 SHA-256 を解決する。
- * 1. asset.digest（GitHub API が返すダイジェスト）
- * 2. `<assetName>.sha256` または `checksums.txt` 等のチェックサムアセット
- */
-async function resolveExpectedSha256(
+/** リリースに添付された署名付き来歴を取得する。 */
+async function downloadAttestation(
   release: LatestRelease,
-  assetName: string,
-  digest: string | undefined,
   fetchImpl: FetchLike,
 ): Promise<string> {
-  if (digest && /^[0-9a-f]{64}$/i.test(digest)) {
-    return digest.toLowerCase();
-  }
+  const url = requireAsset(release, ATTESTATION_ASSET).browserDownloadUrl;
+  validateDownloadUrl(url);
 
-  const candidates = [`${assetName}.sha256`, ...CHECKSUM_FILENAMES];
-  const checksumAsset = candidates
-    .map((name) => release.assets.find((a) => a.name === name))
-    .find((a) => a !== undefined);
-
-  if (!checksumAsset) {
-    throw new CliError(
-      `リリース ${release.tagName} にチェックサム情報がありません。安全のため更新を中止します。`,
-      1,
-    );
-  }
-
-  const checksumUrl = checksumAsset.browserDownloadUrl;
-  validateDownloadUrl(checksumUrl);
-
-  const failure = "チェックサムファイルを取得できませんでした";
-  const response = await withNetworkError(failure, checksumUrl, () =>
-    fetchImpl(checksumUrl, {
-      headers: { "User-Agent": "overbake-bake-updater" },
-    }),
+  const failure = "署名ファイルを取得できませんでした";
+  const response = await withNetworkError(failure, url, () =>
+    fetchImpl(url, { headers: { "User-Agent": "overbake-bake-updater" } }),
   );
-
   if (!response.ok) {
     throw new CliError(
-      `チェックサムファイルの取得に失敗しました (HTTP ${response.status})`,
+      `署名ファイルの取得に失敗しました (HTTP ${response.status})`,
       1,
     );
   }
-
-  const text = await withNetworkError(failure, checksumUrl, () =>
-    response.text(),
-  );
-  const parsed = parseChecksumForAsset(text, assetName);
-  if (!parsed) {
-    throw new CliError(
-      `チェックサムファイルに ${assetName} のハッシュが見つかりません`,
-      1,
-    );
-  }
-  return parsed;
+  return withNetworkError(failure, url, () => response.text());
 }
 
 /**
@@ -162,19 +111,11 @@ export async function runUpdate(
     );
   }
 
-  const asset = release.assets.find((a) => a.name === assetName);
-  if (!asset) {
-    throw new CliError(
-      `リリース ${release.tagName} に ${assetName} が添付されていません`,
-      1,
-    );
-  }
-
-  const expectedSha256 = await resolveExpectedSha256(
-    release,
+  const asset = requireAsset(release, assetName);
+  const expectedSha256 = d.attestedSha256(
+    await downloadAttestation(release, d.fetch),
+    release.tagName,
     assetName,
-    asset.digest,
-    d.fetch,
   );
 
   console.log(`${release.tagName} をダウンロードしています...`);

@@ -304,7 +304,7 @@ task.compose("dev-all", db, [api, task.service("poller", poll)]);
 | `bake glaze [path]` | `Bakefile.ts`（既定 `./Bakefile.ts`）をフォーマット |
 | `bake glaze --check [path]` | フォーマット崩れの有無だけ確認（書き込まない） |
 | `bake completions <shell>` | シェル補完スクリプトを出力（`zsh` / `bash` / `fish` / `powershell`） |
-| `bake update` | `bake` 自身を GitHub の最新リリースへ更新（SHA-256 が一致した場合だけ置き換える） |
+| `bake update` | `bake` 自身を GitHub の最新リリースへ更新（CI の署名と SHA-256 を検証できた場合だけ置き換える） |
 | `bake update --check` | 確認のみ（ダウンロード・置き換えなし） |
 | `bake update --force` | 同一/新しいバージョンでも再インストール |
 | `bake ps` | 起動中デーモンの一覧（NAME / PID / UPTIME / LOG） |
