@@ -1,6 +1,6 @@
 import { formatTime, nextRun, parseSchedule } from "../cron/schedule.ts";
 import type { RunEachItem } from "../types.ts";
-import { type RunEachDeps, runEach } from "./run-each.ts";
+import { runEach, type RunEachDeps } from "./run-each.ts";
 
 /** sleepUntil が 1 回の setTimeout で待つ最大時間。長い待機を分割して時刻ずれ・中断に追従する */
 const SLEEP_CHUNK_MS = 60_000;

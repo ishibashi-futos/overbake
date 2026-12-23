@@ -1,0 +1,178 @@
+# bun fmt / bun lint の設定。
+# このファイルがあっても親ディレクトリの Prettier / ESLint / oxlint 設定は読み込まれる。
+# fmt は --no-config で遮断する。lint の --no-config-lookup は unicorn / oxc / bun:test などの
+# 内蔵ルールまで無効にするため使わず、親に設定がないことを契約テストで保証する。
+
+[fmt]
+# Markdown は手で整形している（表の桁揃えで SKILL.md などが膨らむのを避ける）
+ignorePatterns = ["*.md"]
+
+[fmt.sortImports]
+newlinesBetween = false
+
+# Biome の recommended（JS / TS）と同等以上の検出力を、Bun の既定ルールに足して維持する。
+[lint.rules]
+"array-callback-return" = "error"
+"constructor-super" = "error"
+"default-case-last" = "error"
+"dot-notation" = "error"
+"eqeqeq" = ["error", "always", { null = "ignore" }]
+"getter-return" = "error"
+"no-async-promise-executor" = "error"
+"no-case-declarations" = "error"
+"no-class-assign" = "error"
+"no-compare-neg-zero" = "error"
+"no-cond-assign" = ["error", "always"]
+"no-const-assign" = "error"
+"no-constant-condition" = "error"
+"no-constructor-return" = "error"
+"no-control-regex" = "error"
+"no-debugger" = "error"
+"no-dupe-args" = "error"
+"no-dupe-else-if" = "error"
+"no-dupe-keys" = "error"
+"no-duplicate-case" = "error"
+"no-empty-character-class" = "error"
+"no-empty-pattern" = ["error", { allowObjectPatternsAsParameters = false }]
+"no-eval" = "error"
+"no-ex-assign" = "error"
+"no-extra-boolean-cast" = "error"
+"no-extra-label" = "error"
+"no-fallthrough" = "error"
+"no-func-assign" = "error"
+"no-global-assign" = "error"
+"no-import-assign" = "error"
+"no-inner-declarations" = "error"
+"no-irregular-whitespace" = "error"
+"no-label-var" = "error"
+"no-labels" = ["error", { allowLoop = true }]
+"no-lone-blocks" = "error"
+"no-loss-of-precision" = ["error", { ignoreDecimals = false }]
+"no-misleading-character-class" = "error"
+"no-new-native-nonconstructor" = "error"
+"no-nonoctal-decimal-escape" = "error"
+"no-obj-calls" = "error"
+"no-octal-escape" = "error"
+"no-prototype-builtins" = "error"
+"no-redeclare" = "error"
+"no-regex-spaces" = "error"
+"no-return-assign" = ["error", "always"]
+"no-self-assign" = "error"
+"no-self-compare" = "error"
+"no-sequences" = ["error", { allowInParentheses = false }]
+"no-setter-return" = "error"
+"no-shadow-restricted-names" = "error"
+"no-sparse-arrays" = "error"
+"no-template-curly-in-string" = "error"
+"no-this-before-super" = "error"
+"no-undef-init" = "error"
+"no-unneeded-ternary" = "error"
+"no-unreachable" = "error"
+"no-unreachable-loop" = "error"
+"no-unsafe-finally" = "error"
+"no-unsafe-negation" = "error"
+"no-unsafe-optional-chaining" = "error"
+"no-unused-labels" = "error"
+"no-unused-private-class-members" = "error"
+"no-use-before-define" = [
+  "error",
+  { functions = false, classes = false, variables = false },
+]
+"no-useless-assignment" = "error"
+"no-useless-backreference" = "error"
+"no-useless-catch" = "error"
+"no-useless-computed-key" = "error"
+"no-useless-escape" = "error"
+"no-useless-rename" = "error"
+"no-var" = "error"
+"no-with" = "error"
+"prefer-arrow-callback" = "error"
+"prefer-const" = "error"
+"prefer-exponentiation-operator" = "error"
+"prefer-numeric-literals" = "error"
+"prefer-regex-literals" = "error"
+"prefer-rest-params" = "error"
+"prefer-template" = "error"
+"preserve-caught-error" = "error"
+"radix" = "error"
+"require-yield" = "error"
+"strict" = ["error", "never"]
+"use-isnan" = "error"
+"valid-typeof" = "error"
+"import/namespace" = "error"
+"oxc/approx-constant" = "error"
+"oxc/bad-min-max-func" = "error"
+"oxc/misrefactored-assign-op" = "error"
+"oxc/no-accumulating-spread" = "error"
+"oxc/no-const-enum" = "error"
+"unicorn/new-for-builtins" = "error"
+"unicorn/no-document-cookie" = "error"
+"unicorn/no-instanceof-array" = "error"
+"unicorn/no-static-only-class" = "error"
+"unicorn/no-thenable" = "error"
+"unicorn/no-useless-switch-case" = "error"
+"unicorn/prefer-array-flat" = "error"
+"unicorn/prefer-array-flat-map" = "error"
+"unicorn/prefer-array-index-of" = "error"
+"unicorn/prefer-date-now" = "error"
+"unicorn/prefer-node-protocol" = "error"
+"unicorn/prefer-number-properties" = "error"
+"@typescript-eslint/adjacent-overload-signatures" = "error"
+"@typescript-eslint/ban-ts-comment" = "error"
+"@typescript-eslint/consistent-type-exports" = "error"
+"@typescript-eslint/consistent-type-imports" = "error"
+"@typescript-eslint/no-array-constructor" = "error"
+"@typescript-eslint/no-dupe-class-members" = "error"
+"@typescript-eslint/no-empty-interface" = "error"
+"@typescript-eslint/no-empty-object-type" = "error"
+"@typescript-eslint/no-explicit-any" = "error"
+"@typescript-eslint/no-extra-non-null-assertion" = "error"
+"@typescript-eslint/no-import-type-side-effects" = "error"
+"@typescript-eslint/no-invalid-void-type" = "error"
+"@typescript-eslint/no-loss-of-precision" = [
+  "error",
+  { ignoreDecimals = false },
+]
+"@typescript-eslint/no-misused-new" = "error"
+"@typescript-eslint/no-non-null-asserted-optional-chain" = "error"
+"@typescript-eslint/no-non-null-assertion" = "error"
+"@typescript-eslint/no-this-alias" = "error"
+"@typescript-eslint/no-unnecessary-type-constraint" = "error"
+"@typescript-eslint/no-unsafe-declaration-merging" = "error"
+"@typescript-eslint/no-unsafe-function-type" = "error"
+"@typescript-eslint/no-unused-vars" = [
+  "error",
+  { argsIgnorePattern = "^_", varsIgnorePattern = "^_", caughtErrorsIgnorePattern = "^_", ignoreRestSiblings = true, args = "all" },
+]
+"@typescript-eslint/no-useless-constructor" = "error"
+"@typescript-eslint/no-useless-empty-export" = "error"
+"@typescript-eslint/no-wrapper-object-types" = "error"
+"@typescript-eslint/prefer-function-type" = "error"
+"@typescript-eslint/prefer-literal-enum-member" = "error"
+"@typescript-eslint/prefer-namespace-keyword" = "error"
+"@typescript-eslint/prefer-optional-chain" = "error"
+"@typescript-eslint/triple-slash-reference" = ["error", { path = "always" }]
+# 専用ルールがない Biome recommended 相当を構文セレクターで補う
+"no-restricted-syntax" = [
+  "error",
+  { selector = "Literal[regex.pattern=/ {2}/]", message = "正規表現の連続スペースは {n} で書く" },
+  { selector = "Literal[regex.pattern=/\\[\\^\\]/]", message = "[^] ではなく [\\s\\S] か s フラグを使う" },
+  { selector = ":matches(ForStatement, ForInStatement, ForOfStatement, WhileStatement, DoWhileStatement) > BlockStatement > ContinueStatement[label=null]:last-child", message = "ループ末尾の continue は不要" },
+  { selector = ":matches(ForStatement, ForInStatement, ForOfStatement, WhileStatement, DoWhileStatement) > BlockStatement > IfStatement:last-child ContinueStatement[label=null]:last-child", message = "ループ末尾の continue は不要" },
+  { selector = "TaggedTemplateExpression[tag.object.name='String'][tag.property.name='raw']:not(:has(TemplateElement[value.raw=/\\\\/]))", message = "エスケープを含まない String.raw は不要" },
+  { selector = "Property[computed=false] > Literal.key[raw=/^\\d.*[_xXoObBn]/]", message = "数値キーは 10 進の単純な表記にする" },
+  { selector = "CallExpression[callee.property.name=/^reduce(Right)?$/] CallExpression[callee.object.name='Object'][callee.property.name='assign'][arguments.0.type=/^(Array|Object)Expression$/]", message = "reduce 内で累積値を毎回コピーしない" },
+  { selector = "MemberExpression[object.name='Object'][property.name='hasOwnProperty']", message = "Object.hasOwn を使う" },
+  { selector = ":function[returnType.typeAnnotation.type='TSVoidKeyword'] > BlockStatement > ReturnStatement[argument!=null]", message = "void 関数から値を返さない" },
+  { selector = ":matches(MethodDefinition, PropertyDefinition)[static=true] :matches(ThisExpression, Super)", message = "static メンバーではクラス名で参照する" },
+  { selector = "VariableDeclaration[kind=/^(let|var)$/] > VariableDeclarator[init=null]:not([id.typeAnnotation])", message = "初期値のない変数には型注釈を付ける" },
+  { selector = ":not(MethodDefinition, Property) > FunctionExpression[generator=false]:not(:has(ThisExpression)):not(:has(Identifier[name='arguments'])):not(:has(MetaProperty))", message = "this を使わない関数式はアロー関数にする" },
+  { selector = ":not(ExpressionStatement, ForStatement) > AssignmentExpression:not(AssignmentExpression > AssignmentExpression)", message = "式の中で代入しない" },
+  { selector = "BinaryExpression[operator=/^[!=]==?$/][left.callee.property.name=/^to(Locale)?UpperCase$/][right.value=/[a-z]/]", message = "大文字化した値は小文字を含む文字列と一致しない" },
+  { selector = "BinaryExpression[operator=/^[!=]==?$/][right.callee.property.name=/^to(Locale)?UpperCase$/][left.value=/[a-z]/]", message = "大文字化した値は小文字を含む文字列と一致しない" },
+  { selector = "BinaryExpression[operator=/^[!=]==?$/][left.callee.property.name=/^to(Locale)?LowerCase$/][right.value=/[A-Z]/]", message = "小文字化した値は大文字を含む文字列と一致しない" },
+  { selector = "BinaryExpression[operator=/^[!=]==?$/][right.callee.property.name=/^to(Locale)?LowerCase$/][left.value=/[A-Z]/]", message = "小文字化した値は大文字を含む文字列と一致しない" },
+  { selector = ":matches(FunctionDeclaration > Identifier.id, ClassDeclaration > Identifier.id, VariableDeclarator > Identifier.id, :function > Identifier.params, CatchClause > Identifier.param)[name=/^(Array|Boolean|Date|Error|Function|JSON|Map|Math|Number|Object|Promise|Proxy|Reflect|RegExp|Set|String|Symbol|WeakMap|WeakSet)$/]", message = "組み込みオブジェクトの名前を隠さない" },
+  { selector = "NewExpression[callee.name='Array'][arguments.length=0]", message = "配列リテラルを使う" },
+  { selector = "ClassDeclaration[superClass=null] > ClassBody[body.length>0]:not(:has(> :not([static=true])))", message = "static だけのクラスではなく関数と定数を使う" },
+]

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { rm as nodeRm } from "node:fs/promises";
-import { isAbsolute, resolve as nodePath, relative } from "node:path";
+import { isAbsolute, relative, resolve as nodePath } from "node:path";
 import type {
   CmdOptions,
   RmOptions,

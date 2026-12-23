@@ -9,9 +9,9 @@ import {
   followLog,
   readLogTail,
   renderDaemonList,
-  type StopResult,
   stopAllDaemons,
   stopDaemon,
+  type StopResult,
 } from "../daemon/control.ts";
 import { isValidDaemonLogPath } from "../daemon/paths.ts";
 import {
@@ -31,8 +31,8 @@ import { init } from "../init/init.ts";
 import {
   buildPlan,
   confirmPlan,
-  type ExecutionPlan,
   executePlan,
+  type ExecutionPlan,
   printDryRun,
   printExplain,
 } from "../runtime/executor.ts";

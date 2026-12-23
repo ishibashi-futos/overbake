@@ -6,14 +6,15 @@ set -o pipefail
 echo "Running sanity checks..."
 
 # 失敗があっても残りの工程を最後まで走らせ、失敗した工程の出力をその場で表示する。
-# （fail-fast にしないことで、tsc・biome・テストのエラーを 1 回の実行でまとめて確認できる）
+# （fail-fast にしないことで、tsc・fmt・lint・テストのエラーを 1 回の実行でまとめて確認できる）
 failures=0
 
 run_check() {
   local label=$1
   shift
 
-  echo -n "  - $label... "
+  # 最長のラベル（"Type check..." / "Formatting..." / "Unit tests..."）に合わせて結果の位置を揃える
+  printf "  - %-13s " "$label..."
 
   # 実行中に出力を出さないよう、変数にキャプチャ
   # local と代入を分けることで、コマンド自体の終了ステータスを正しく $? に反映させる
@@ -35,9 +36,10 @@ run_check() {
 
 # 各工程を実行（途中で止めず、全部走らせる）
 run_check "Type check" bunx tsc --noEmit
-run_check "Formatting" bunx biome check .
+run_check "Formatting" bun fmt --no-script --no-config --check
+run_check "Lint" bun lint --no-script --threads=4
 run_check "Build" bun run build
-run_check "Unit tests" bun test
+run_check "Unit tests" bun test --parallel=4
 
 if [ "$failures" -gt 0 ]; then
   echo "\n💥 $failures check(s) failed."

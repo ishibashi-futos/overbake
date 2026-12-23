@@ -147,12 +147,11 @@ export class TaskRegistry {
     if (failOn !== undefined) service.failOn = failOn;
     if (retry !== undefined) service.retry = retry;
 
-    let definition: TaskDefinition;
     const fn: TaskFunction = async (ctx) => {
       await ctx.runCompose([[definition]]);
     };
 
-    definition = this.register(name, { ...taskOptions, service }, fn);
+    const definition = this.register(name, { ...taskOptions, service }, fn);
     return definition;
   }
 

@@ -453,9 +453,8 @@ describe("confirm プロンプト (#14) - executePlan confirm 動作", () => {
   });
 
   test("非TTY + --yes なしは exitCode=2 の CliError を throw する", async () => {
-    const { createDefaultConfirm } = await import(
-      "../../src/runtime/executor.ts"
-    );
+    const { createDefaultConfirm } =
+      await import("../../src/runtime/executor.ts");
 
     // TTY を強制的に無効化して非対話環境をシミュレート
     const origStdinIsTTY = process.stdin.isTTY;

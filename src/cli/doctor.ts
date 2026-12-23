@@ -254,12 +254,8 @@ export async function runDoctor(): Promise<number> {
   // inputs glob が 0 件マッチ（warning）
   for (const task of tasks) {
     for (const pattern of task.options?.inputs ?? []) {
-      let matched = false;
-      for (const _ of new Bun.Glob(pattern).scanSync({ cwd: root })) {
-        matched = true;
-        break;
-      }
-      if (!matched) {
+      const [firstMatch] = new Bun.Glob(pattern).scanSync({ cwd: root });
+      if (firstMatch === undefined) {
         issues.push({
           level: "warning",
           message: `タスク '${task.name}' の inputs glob '${pattern}' が 0 件にマッチしました`,

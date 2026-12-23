@@ -23,7 +23,7 @@ export const POP_TITLE = "\x1b[23;0t";
 
 // C0 制御文字（\x00-\x1f, \x7f）と C1 制御文字（\x80-\x9f）を除去する。
 // タスク名に ESC や BEL が紛れ込んでいても OSC / XTWINOPS シーケンスを壊さないようにするため。
-// biome-ignore lint/suspicious/noControlCharactersInRegex: 除去対象そのものが制御文字
+// eslint-disable-next-line no-control-regex -- 除去対象そのものが制御文字
 const CONTROL_CHARS = /[\x00-\x1f\x7f-\x9f]/g;
 
 /** label が空なら "🍞 overbake"、それ以外は "🍞 overbake - <label>" を返す */

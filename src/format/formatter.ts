@@ -123,7 +123,6 @@ function scanLine(line: string, state: ScanState): LineResult {
     if (state.inBlockComment) {
       const end = line.indexOf("*/", i);
       if (end === -1) {
-        i = n;
         break;
       }
       i = end + 2;
@@ -160,8 +159,7 @@ function scanLine(line: string, state: ScanState): LineResult {
     }
 
     if (ch === "/" && line.charAt(i + 1) === "/") {
-      i = n; // 行コメント以降はそのまま
-      break;
+      break; // 行コメント以降はそのまま
     }
 
     if (ch === "/" && line.charAt(i + 1) === "*") {

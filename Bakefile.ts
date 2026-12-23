@@ -55,21 +55,26 @@ const typecheck = task("typecheck", { desc: "型チェック" }, async ({ cmd })
 });
 
 const fmt = task("fmt", { desc: "フォーマットチェック" }, async ({ cmd }) => {
-  await cmd("bunx", ["biome", "check", "."]);
+  await cmd("bun", ["fmt", "--no-script", "--no-config", "--check"]);
+});
+
+const lint = task("lint", { desc: "Lint" }, async ({ cmd }) => {
+  await cmd("bun", ["lint", "--no-script", "--threads=4"]);
 });
 
 const test = task("test", { desc: "テストを実行" }, async ({ cmd }) => {
-  await cmd("bun", ["test"]);
+  await cmd("bun", ["test", "--parallel=4"]);
 });
 
 task.each(
   "sanity",
   {
-    desc: "型チェック・フォーマット・ビルド・テストをまとめて実行",
+    desc: "型チェック・フォーマット・Lint・ビルド・テストをまとめて実行",
     done: "✨ All checks passed! You're good to go.",
   },
   typecheck,
   fmt,
+  lint,
   build,
   test,
 );
