@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe } from "bun:test";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import type { ComposeService } from "../../src/service/config.ts";
 import { resolveServiceConfig } from "../../src/service/config.ts";
@@ -157,10 +157,27 @@ export async function waitUntil(
   timeoutMs = 3000,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
-  while (!condition() && Date.now() < deadline) {
+  while (!condition()) {
+    if (Date.now() >= deadline) throw new Error("waitUntil: timed out");
     await new Promise((r) => setTimeout(r, 10));
   }
-  if (!condition()) throw new Error("waitUntil: timed out");
+}
+
+/**
+ * 別プロセスが書くファイルに expected が現れるまで待ち、その内容を返す。
+ * ファイルは作成直後には空のことがあるため、存在だけを待たずに内容まで待つ。
+ */
+export async function waitForFile(
+  path: string,
+  timeoutMs: number,
+  expected: string | RegExp = /./,
+): Promise<string> {
+  let text = "";
+  await waitUntil(() => {
+    text = existsSync(path) ? readFileSync(path, "utf-8") : "";
+    return text.search(expected) !== -1;
+  }, timeoutMs);
+  return text;
 }
 
 /**

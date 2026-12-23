@@ -16,7 +16,12 @@ import {
   readRecord,
   writeRecord,
 } from "../../src/daemon/state.ts";
-import { describeIfPosix, useTempDir, waitUntil } from "../support/sandbox.ts";
+import {
+  describeIfPosix,
+  useTempDir,
+  waitForFile,
+  waitUntil,
+} from "../support/sandbox.ts";
 
 const CLI = resolve(import.meta.dir, "../../src/cli/main.ts");
 const TIMEOUT_MS = 30_000;
@@ -169,8 +174,7 @@ describeIfPosix("daemon 統合", () => {
 
       // 孫プロセス（ctx.cmd が起動した bun forever.ts）の PID
       const childPidFile = resolve(tmp.path, "child.pid");
-      await waitUntil(() => existsSync(childPidFile), 15000);
-      const grandchildPid = Number(readFileSync(childPidFile, "utf-8"));
+      const grandchildPid = Number(await waitForFile(childPidFile, 15000));
       expect(isAlive(grandchildPid)).toBe(true);
 
       const ps = await runCli(tmp.path, ["ps"]);
@@ -324,8 +328,7 @@ describeIfPosix("daemon 統合", () => {
       const rotated = `${log}.1`;
 
       // 退避ファイルができる
-      await waitUntil(() => existsSync(rotated), 15000);
-      expect(readFileSync(rotated, "utf-8")).toContain("LLLL");
+      await waitForFile(rotated, 15000, "LLLL");
 
       // 退避後も live なログに書き込みが続く（fd を握ったままでも書き込み位置が壊れない）
       const marker = "=== rotated at";
@@ -379,9 +382,8 @@ setInterval(() => {}, 1 << 30);
         detached: true,
       });
       leader.unref();
-      await waitUntil(() => existsSync(resolve(tmp.path, "orphan.pid")), 15000);
       const orphanPid = Number(
-        readFileSync(resolve(tmp.path, "orphan.pid"), "utf-8"),
+        await waitForFile(resolve(tmp.path, "orphan.pid"), 15000),
       );
       const leaderPid = leader.pid as number;
 

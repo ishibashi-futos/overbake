@@ -283,7 +283,7 @@ const typecheck = task("typecheck", { desc: "型チェック" }, async ({ cmd })
   await cmd("bunx", ["tsc", "--noEmit"]);
 });
 const fmt = task("fmt", { desc: "フォーマットチェック" }, async ({ cmd }) => {
-  await cmd("bunx", ["biome", "check", "."]);
+  await cmd("bun", ["fmt", "--check"]);
 });
 const test = task("test", { desc: "テストを実行" }, async ({ cmd }) => {
   await cmd("bun", ["test"]);

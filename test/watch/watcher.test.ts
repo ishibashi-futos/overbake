@@ -1,9 +1,13 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, mock, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { buildPlan, executePlan } from "../../src/runtime/executor.ts";
-import { collectWatchPaths, startWatch } from "../../src/watch/watcher.ts";
-import { useTempDir } from "../support/sandbox.ts";
+import {
+  collectWatchPaths,
+  startWatch,
+  type WatchPath,
+} from "../../src/watch/watcher.ts";
+import { useTempDir, waitUntil } from "../support/sandbox.ts";
 
 describe("collectWatchPaths", () => {
   const tmp = useTempDir("overbake-watch-test");
@@ -122,71 +126,115 @@ describe("collectWatchPaths", () => {
 describe("startWatch", () => {
   const tmp = useTempDir("overbake-watch-test");
 
-  test("ファイル変更時に callback が呼ばれる", async () => {
+  /** OS のイベント配送に依存せず、任意のパスの変更を同期的に起こせる監視のフェイク */
+  function fakeWatch() {
+    const listeners = new Map<string, () => void>();
+    const watchFn: WatchPath = (path, listener) => {
+      listeners.set(path, listener);
+      return { close: () => listeners.delete(path) };
+    };
+    const change = (path: string) => {
+      const listener = listeners.get(path);
+      if (!listener) throw new Error(`監視されていないパス: ${path}`);
+      listener();
+    };
+    return { watchFn, change, watched: () => [...listeners.keys()].sort() };
+  }
+
+  /** 疑似タイマーの下で監視を開始し、callback の呼び出し回数を数える */
+  function startFake(paths: string[]) {
+    jest.useFakeTimers();
+    const fake = fakeWatch();
+    const callback = mock(async () => {});
+    const stop = startWatch(paths, callback, 50, fake.watchFn);
+    return { ...fake, callback, stop };
+  }
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test("変更から debounce 時間が経つと callback が 1 回呼ばれる", () => {
     const file = resolve(tmp.path, "watched.ts");
-    writeFileSync(file, "initial");
+    writeFileSync(file, "");
+    const { change, callback } = startFake([file]);
 
-    let callCount = 0;
-    const stop = startWatch(
-      [file],
-      async () => {
-        callCount++;
-      },
-      50,
-    );
-
-    writeFileSync(file, "changed");
-
-    // debounce + ファイルシステムイベント待機
-    await new Promise((r) => setTimeout(r, 200));
-    stop();
-
-    expect(callCount).toBeGreaterThanOrEqual(1);
+    change(file);
+    jest.advanceTimersByTime(49);
+    expect(callback).toHaveBeenCalledTimes(0);
+    jest.advanceTimersByTime(1);
+    expect(callback).toHaveBeenCalledTimes(1);
   });
 
-  test("stop() を呼ぶと以降の変更で callback が呼ばれない", async () => {
+  test("debounce 中の連続した変更は 1 回にまとめられる", () => {
+    const file = resolve(tmp.path, "watched.ts");
+    writeFileSync(file, "");
+    const { change, callback } = startFake([file]);
+
+    change(file);
+    jest.advanceTimersByTime(30);
+    change(file);
+    jest.advanceTimersByTime(30);
+    expect(callback).toHaveBeenCalledTimes(0);
+    jest.advanceTimersByTime(20);
+    expect(callback).toHaveBeenCalledTimes(1);
+  });
+
+  test("stop() は監視を閉じ、debounce 待ちの callback も取り消す", () => {
     const file = resolve(tmp.path, "stopped.ts");
-    writeFileSync(file, "initial");
+    writeFileSync(file, "");
+    const { change, watched, callback, stop } = startFake([file]);
 
-    let callCount = 0;
-    const stop = startWatch(
-      [file],
-      async () => {
-        callCount++;
-      },
-      50,
-    );
+    change(file);
     stop();
+    jest.advanceTimersByTime(1000);
 
-    writeFileSync(file, "changed after stop");
-    await new Promise((r) => setTimeout(r, 200));
-
-    expect(callCount).toBe(0);
+    expect(callback).toHaveBeenCalledTimes(0);
+    expect(watched()).toEqual([]);
   });
 
-  test("ネストされたディレクトリ内のファイル変更時に callback が呼ばれる", async () => {
+  test("サブディレクトリも監視し、後から作られたものも監視対象に加える", () => {
     const srcDir = resolve(tmp.path, "src");
     const nestedDir = resolve(srcDir, "nested");
     mkdirSync(nestedDir, { recursive: true });
-    const nestedFile = resolve(nestedDir, "file.ts");
-    writeFileSync(nestedFile, "initial");
+    const { change, watched, callback } = startFake([srcDir]);
+    expect(watched()).toEqual([srcDir, nestedDir]);
 
-    let callCount = 0;
+    const addedDir = resolve(srcDir, "added");
+    mkdirSync(addedDir);
+    change(srcDir);
+    expect(watched()).toEqual([srcDir, addedDir, nestedDir]);
+
+    jest.advanceTimersByTime(50);
+    change(addedDir);
+    jest.advanceTimersByTime(50);
+    expect(callback).toHaveBeenCalledTimes(2);
+  });
+
+  test("実ファイルの変更が OS の監視を通じて callback に届く", async () => {
+    const nestedDir = resolve(tmp.path, "src", "nested");
+    mkdirSync(nestedDir, { recursive: true });
+    const file = resolve(nestedDir, "file.ts");
+
+    let called = false;
     const stop = startWatch(
-      [srcDir],
+      [resolve(tmp.path, "src")],
       async () => {
-        callCount++;
+        called = true;
       },
-      50,
+      0,
     );
 
-    writeFileSync(nestedFile, "changed");
-
-    // debounce + ファイルシステムイベント待機
-    await new Promise((r) => setTimeout(r, 200));
-    stop();
-
-    expect(callCount).toBeGreaterThanOrEqual(1);
+    try {
+      // 監視開始直後の変更は OS が通知しないことがあるため、届くまで変更を繰り返す
+      let revision = 0;
+      await waitUntil(() => {
+        writeFileSync(file, String(revision++));
+        return called;
+      });
+    } finally {
+      stop();
+    }
   });
 
   test("同じ plan を複数回実行できる（watch 再実行用）", async () => {

@@ -29,7 +29,14 @@ claude -p "<依頼内容>" \
 - `@src/ `- Bunのコード本体
 - `@test/` - テストコードを格納する
 
+## ツールチェーン
+
+- フォーマットと Lint は Bun 内蔵の `bun fmt` / `bun lint` に統一する。設定は `bunfig.toml` のみに置き、Biome / Prettier / ESLint などは追加しない
+- コマンドは `Bakefile.ts` の `fmt` / `lint` を使う。自動整形は `bun fmt --no-script --no-config`
+- Bun のバージョンは `mise.toml`・CI の `setup-bun`・`@types/bun` で一致させる
+- これらは `test/contract/toolchain.test.ts` が検証する
+
 ## Definition of Done
 
-- `scripts/sanity.sh` を実行し、型エラー・フォーマット・全件テストが全てパスすること
+- `scripts/sanity.sh` を実行し、型エラー・フォーマット・Lint・全件テストが全てパスすること
 - 機能追加の場合、ユーザー向けのドキュメントが README.md にシンプルに整備されていること

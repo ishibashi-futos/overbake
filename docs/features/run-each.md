@@ -16,7 +16,7 @@ const typecheck = task("typecheck", { desc: "型チェック" }, async ({ cmd })
 });
 
 const fmt = task("fmt", { desc: "フォーマットチェック" }, async ({ cmd }) => {
-  await cmd("bunx", ["biome", "check", "."]);
+  await cmd("bun", ["fmt", "--check"]);
 });
 
 const test = task("test", { desc: "テストを実行" }, async ({ cmd }) => {
@@ -57,7 +57,7 @@ const typecheck = task("typecheck", { desc: "型チェック" }, async ({ cmd })
   await cmd("bunx", ["tsc", "--noEmit"]);
 });
 const fmt = task("fmt", { desc: "フォーマットチェック" }, async ({ cmd }) => {
-  await cmd("bunx", ["biome", "check", "."]);
+  await cmd("bun", ["fmt", "--check"]);
 });
 const build = task("build", { deps: ["clean"] }, async ({ cmd }) => {
   await cmd("bun", ["build", "src/cli/main.ts", "--compile"]);
@@ -131,8 +131,8 @@ Running sanity...
 
 [fmt (フォーマットチェック)] failed
 --------------------------------------------------
-<biome check の出力>
-Command "bunx" exited with code 1
+<bun fmt --check の出力>
+Command "bun" exited with code 1
 --------------------------------------------------
 ```
 

@@ -141,11 +141,13 @@ describeIfPosix("runCompose", () => {
       await failureGate;
       throw new Error("db crashed");
     });
+    let apiStarted = false;
     let apiAborted = false;
     const api = makeServiceTask("api", async (ctx) => {
       ctx.signal.addEventListener("abort", () => {
         apiAborted = true;
       });
+      apiStarted = true;
       await waitForAbort(ctx.signal);
     });
 
@@ -155,8 +157,8 @@ describeIfPosix("runCompose", () => {
       { noColor: true, writeOut: () => {} },
     );
 
-    // db / api とも ready 未指定なので起動直後に ready。両方揃うのを少し待ってから失敗させる。
-    await new Promise((r) => setTimeout(r, 50));
+    // 後続ステージの api が起動した時点で両方揃っている
+    await waitUntil(() => apiStarted);
     releaseFailure();
 
     await expect(composePromise).rejects.toThrow(
@@ -200,11 +202,13 @@ describeIfPosix("runCompose", () => {
     const db = makeServiceTask("db", async (ctx) => {
       await waitForAbort(ctx.signal);
     });
+    let apiStarted = false;
     let apiAborted = false;
     const api = makeServiceTask("api", async (ctx) => {
       ctx.signal.addEventListener("abort", () => {
         apiAborted = true;
       });
+      apiStarted = true;
       await waitForAbort(ctx.signal);
     });
 
@@ -220,8 +224,8 @@ describeIfPosix("runCompose", () => {
       { noColor: true, writeOut: () => {} },
     );
 
-    // db / api とも ready 未指定なので起動直後に ready。両方揃うのを少し待ってから abort する。
-    await new Promise((r) => setTimeout(r, 50));
+    // 後続ステージの api が起動した時点で両方揃っている
+    await waitUntil(() => apiStarted);
     controller.abort();
 
     await composePromise; // throw しない

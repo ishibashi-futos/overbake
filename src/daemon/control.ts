@@ -1,9 +1,9 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { logFile } from "./paths.ts";
 import {
-  type RotationConfig,
   resolveRotationConfig,
   rotatedPaths,
+  type RotationConfig,
 } from "./rotate.ts";
 import {
   type DaemonRecord,
@@ -184,7 +184,7 @@ export function readLogTail(
   for (const rotated of rotatedPaths(path, config.keep)) {
     if (collected.length >= lines) break;
     if (!existsSync(rotated)) break;
-    collected = [...readLines(rotated), ...collected];
+    collected = readLines(rotated).concat(collected);
   }
 
   return collected.slice(-lines).join("\n");

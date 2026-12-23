@@ -103,7 +103,7 @@ task("api", async ({ signal }) => {
 
 ```typescript
 const typecheck = task("typecheck", async ({ cmd }) => cmd("bunx", ["tsc", "--noEmit"]));
-const fmt = task("fmt", async ({ cmd }) => cmd("bunx", ["biome", "check", "."]));
+const fmt = task("fmt", async ({ cmd }) => cmd("bun", ["fmt", "--check"]));
 const build = task("build", { deps: ["clean"] }, async ({ cmd }) => cmd("bun", ["build", "src/cli/main.ts"]));
 const test = task("test", async ({ cmd }) => cmd("bun", ["test"]));
 
@@ -336,7 +336,7 @@ task.compose("dev-all", db, [api, task.service("poller", poll)]);
 
 ```typescript
 const typecheck = task("typecheck", async ({ cmd }) => cmd("bunx", ["tsc", "--noEmit"]));
-const fmt = task("fmt", async ({ cmd }) => cmd("bunx", ["biome", "check", "."]));
+const fmt = task("fmt", async ({ cmd }) => cmd("bun", ["fmt", "--check"]));
 const test = task("test", async ({ cmd }) => cmd("bun", ["test"]));
 
 task.each("sanity", { desc: "まとめて検証", done: "✨ All checks passed!" }, typecheck, fmt, test);

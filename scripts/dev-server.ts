@@ -1,8 +1,7 @@
 // compose 実行用の dev serverサンプルコードです
-// @ts-ignore
 const server = Bun.serve({
   // port を明示しない場合、Bun は PORT / BUN_PORT / --port などを参照する
-  fetch(req: any) {
+  fetch(req, self) {
     console.log(new Date());
     const url = new URL(req.url);
 
@@ -10,7 +9,7 @@ const server = Bun.serve({
       return Response.json({ status: "ok" });
     }
 
-    return new Response(`Hello from Bun in ${server.port}\n`, {
+    return new Response(`Hello from Bun in ${self.port}\n`, {
       headers: {
         "Content-Type": "text/plain; charset=utf-8",
       },

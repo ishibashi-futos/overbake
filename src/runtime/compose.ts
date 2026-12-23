@@ -76,7 +76,7 @@ export async function runCompose(
     resolvedStages = resolveComposeStages(stages);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(`compose '${deps.taskName}': ${detail}`);
+    throw new Error(`compose '${deps.taskName}': ${detail}`, { cause: error });
   }
 
   const flat = resolvedStages.flat();

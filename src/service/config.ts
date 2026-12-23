@@ -243,7 +243,7 @@ export function resolveComposeStages(
         return { task, service, config: resolveServiceConfig(service) };
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
-        throw new Error(`サービス '${task.name}': ${detail}`);
+        throw new Error(`サービス '${task.name}': ${detail}`, { cause: error });
       }
     });
   });
