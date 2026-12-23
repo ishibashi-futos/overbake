@@ -54,6 +54,11 @@ jobs:
       - name: Test (bake test)
         run: bun src/cli/main.ts test
 
+      # Windows PowerShell 5.1 は Windows にしか無いため、このテストだけは Windows でも実行する。
+      - name: Test PowerShell completion — Windows
+        if: runner.os == 'Windows'
+        run: bun test test/cli/completions.powershell.integration.test.ts
+
       - name: Build (bake build) — branch push / pull request
         if: github.ref_type != 'tag'
         run: bun src/cli/main.ts build

@@ -56,11 +56,7 @@ import { runUpdate } from "../update/update.ts";
 import { BAKE_VERSION } from "../version.ts";
 import { collectWatchPaths, startWatch } from "../watch/watcher.ts";
 import { type Flags, parseArgs } from "./args.ts";
-import {
-  generateBashCompletion,
-  generateFishCompletion,
-  generateZshCompletion,
-} from "./completions.ts";
+import { COMPLETION_GENERATORS } from "./completions.ts";
 import { getDocs } from "./docs.ts";
 import { runDoctor } from "./doctor.ts";
 import { CliError } from "./error.ts";
@@ -254,18 +250,15 @@ export async function main(args: string[]): Promise<void> {
     const command = parseArgs(args);
 
     if (command.type === "completions") {
-      if (command.shell === "zsh") {
-        console.log(generateZshCompletion());
-      } else if (command.shell === "bash") {
-        console.log(generateBashCompletion());
-      } else if (command.shell === "fish") {
-        console.log(generateFishCompletion());
-      } else {
+      const generate = COMPLETION_GENERATORS.get(command.shell);
+      if (!generate) {
+        const shells = [...COMPLETION_GENERATORS.keys()].join(" / ");
         throw new CliError(
-          `未対応のシェルです: "${command.shell}"。zsh / bash / fish を指定してください。`,
+          `未対応のシェルです: "${command.shell}"。${shells} を指定してください。`,
           2,
         );
       }
+      console.log(generate());
       return;
     }
 
