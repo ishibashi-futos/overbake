@@ -28,6 +28,7 @@ task("hello", { desc: "サンプルタスク" }, async ({ log }) => {
 
 - `bake init` — `Bakefile.ts` と `Bakefile.d.ts` を生成し、`.gitignore` に `.overbake/` を追記する。既存の `Bakefile.ts` があれば上書き確認する。
 - `bake init --type` — `Bakefile.d.ts` だけを最新版に更新する（既存プロジェクトで型が古くなったとき）。**`Bakefile.ts` を編集していて型エラーが実際の仕様とズレていると感じたら、まずこれを実行する。**
+- `@types/bun` がないプロジェクトでは、どちらのコマンドも同梱の Bun / Node.js の型を `.overbake/types/` に書き出す（git の管理対象外）。**`Cannot find name 'Bun'` が出たら `bake init --type` を実行する。** `package.json` や `node_modules` を作る必要はない。
 
 ## 2. まず状況を把握するコマンド
 
@@ -298,7 +299,7 @@ task.compose("dev-all", db, [api, task.service("poller", poll)]);
 | コマンド | 効果 |
 |---|---|
 | `bake init` | `Bakefile.ts` / `Bakefile.d.ts` を生成、`.gitignore` に `.overbake/` を追記 |
-| `bake init --type` | `Bakefile.d.ts` だけを再生成 |
+| `bake init --type` | `Bakefile.d.ts`（と、必要なら `.overbake/types/`）だけを再生成 |
 | `bake list`（`bake -l`） | タスク一覧を表示 |
 | `bake doctor` | `Bakefile.ts` を静的検証（タスクは実行しない。§6 参照） |
 | `bake glaze [path]` | 同梱の `bun fmt` で `Bakefile.ts`（既定 `./Bakefile.ts`）を整形（Bun のインストールは不要） |
