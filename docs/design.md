@@ -1004,11 +1004,18 @@ TypeScript の Language Server は **同階層の `.d.ts` を自動で参照す�
 
 実行時には CLI が `globalThis` に注入するため、`.d.ts` の宣言と実体が一致する。
 
-なお `Bakefile.ts` は `tsconfig.json` の `include` 外に置かれるため、エディタは inferred project として扱う。この場合 `@types/bun` が自動で取り込まれず、`Bun.file()` などが `Cannot find name 'Bun'` になることがある。そのため `Bakefile.d.ts` の先頭で `/// <reference types="bun" />` を宣言し、d.ts 自身の位置を起点に `node_modules/@types/bun` を解決させている(`types` 配列による自動取り込みの抑制を受けない)。
+なお `Bakefile.ts` は `tsconfig.json` の `include` 外に置かれるため、エディタは inferred project として扱う。この場合 `@types/bun` が自動で取り込まれず、`Bun.file()` などが `Cannot find name 'Bun'` になることがある。そのため `Bakefile.d.ts` の先頭で bun の型を明示的に参照する(`types` 配列による自動取り込みの抑制を受けない)。参照は 2 つあり、次の順で解決される。
+
+1. `/// <reference types="bun" />`: プロジェクト(上位ディレクトリを含む)の `node_modules/@types/bun`
+2. `/// <reference path="./.overbake/types/bun.d.ts" />`: bake が同梱する型。`package.json` や `node_modules` のないプロジェクト向け
+
+2 の `bun.d.ts` も中身は `/// <reference types="bun" />` なので、両方あるときはプロジェクト側の型に解決され、二重定義にならない。片方がないときのエラーは `@ts-ignore` で抑える。
+
+同梱の型は `src/init/bun-types.macro.ts` がビルド時に `node_modules` から固めて埋め込む(版は `package.json` の `@types/bun` に従う)。`bake init` / `bake init --type` は、プロジェクトに `@types/bun` がないときだけ `.overbake/types/` へ書き出す(約 4MB、`.gitignore` 付き)。プロジェクト直下に `node_modules` を作らないのは、Bun の auto-install が無効になるのを避けるため。
 
 ### 12.3 コミット推奨の理由
 
-- チームメンバーが clone 直後から補完が効く
+- チームメンバーが clone 直後から補完が効く(`@types/bun` のないプロジェクトの `Bun.*` だけは `bake init --type` の実行後)
 - Overbake のグローバルインストール版の差異に依存しない(ローカルで完結)
 - ファイルが小さく diff にノイズが出ない
 

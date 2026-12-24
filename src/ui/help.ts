@@ -62,7 +62,7 @@ export function renderGlobalHelp(): string {
 
 Commands:
   init                   Initialize a new Bakefile
-  init --type            Update only Bakefile.d.ts
+  init --type            Update only Bakefile.d.ts and bundled Bun types
   -l, list               List available tasks
   doctor                 Validate Bakefile.ts without running tasks
   glaze [path]           Format ./Bakefile.ts (or path) with the bundled bun fmt

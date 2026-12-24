@@ -52,7 +52,7 @@ bake update --force  # 同一/新しいバージョンでも再インストー�
 # プロジェクトの初期化（Bakefile.ts と Bakefile.d.ts を作成）
 bake init
 
-# 既存プロジェクトで Bakefile.d.ts だけを更新
+# 既存プロジェクトで Bakefile.d.ts と Bun の型だけを更新
 bake init --type
 
 # タスク実行（グローバルインストール済み、または dist を PATH に通した場合）
@@ -162,6 +162,8 @@ TTY で実行すると、ターミナルのタイトルバーに `🍞 overbake 
 ### Bakefile.ts の書き方
 
 プロジェクトルートに置いた `Bakefile.ts` で以下のように定義します。`/// <reference>` はエディタの型補完を有効にするための triple-slash reference です（実行時には不要）。
+
+`package.json` や `node_modules` がないプロジェクトでも `Bun` や `node:fs` などの型が使えます。`@types/bun` が見つからない場合は、`bake init` と `bake init --type` が同梱の型を `.overbake/types/` に書き出します。このフォルダは git の管理対象外なので、clone した直後は `bake init --type` を 1 回実行してください。
 
 ```typescript
 /// <reference path="./Bakefile.d.ts" />

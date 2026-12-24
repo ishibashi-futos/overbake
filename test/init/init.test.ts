@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { execSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { resolve } from "node:path";
 import { init } from "../../src/init/init.ts";
 import { BAKEFILE_DTS_TEMPLATE } from "../../src/init/templates.ts";
@@ -118,6 +124,7 @@ task.compose("bad-command", ["bun", ["run", "x.ts"]]);
     // エディタが Bakefile.ts を割り当てる inferred project を模した設定。
     // types: [] で @types の自動取り込みを止め、d.ts の
     // `/// <reference types="bun" />` だけで Bun.* が解決することを検証する。
+    // このディレクトリには .overbake/types がないため、参照先がなくてもエラーにならないことも兼ねる。
     // typeRoots は一時ディレクトリからでも @types/bun を引けるようにするため。
     writeFileSync(
       tsconfigPath,
@@ -143,4 +150,64 @@ task.compose("bad-command", ["bun", ["run", "x.ts"]]);
     });
     // 実 tsc をサブプロセスで走らせるため、既定の 5s では CI で不足しうる
   }, 15_000);
+
+  test("node_modules がなくても、書き出した型で Bun と Node.js の API が型チェックを通る", async () => {
+    await init();
+    writeFileSync(
+      "Bakefile.ts",
+      `/// <reference path="./Bakefile.d.ts" />
+import { readdirSync } from "node:fs";
+
+task("x", async () => {
+  await Bun.file("a.txt").text();
+  await Bun.$\`echo \${process.pid} \${readdirSync(".").length}\`;
+  // @ts-expect-error Bun が any に落ちていれば、このエラーは起きない
+  Bun.noSuchApi();
+});
+`,
+    );
+    writeFileSync(
+      "tsconfig.json",
+      JSON.stringify({
+        compilerOptions: {
+          target: "ESNext",
+          module: "Preserve",
+          strict: true,
+          skipLibCheck: true,
+          noEmit: true,
+          types: [],
+        },
+        files: ["Bakefile.ts"],
+      }),
+    );
+
+    const repoRoot = resolve(import.meta.dir, "../..");
+    execSync(`bunx tsc -p "${resolve(tmp.path, "tsconfig.json")}"`, {
+      cwd: repoRoot,
+      stdio: "pipe",
+    });
+  }, 15_000);
+
+  test("書き出した型は git の管理対象にならず、古いファイルも残らない", async () => {
+    mkdirSync(".overbake/types", { recursive: true });
+    writeFileSync(".overbake/types/stale.d.ts", "// old");
+
+    await init(true);
+
+    expect(existsSync(".overbake/types/stale.d.ts")).toBe(false);
+    expect(readFileSync(".overbake/types/.gitignore", "utf-8")).toBe("*\n");
+  });
+
+  test("上位ディレクトリに @types/bun があれば型を書き出さない", async () => {
+    const repoRoot = resolve(import.meta.dir, "../..");
+    // Windows でも権限なしで作れるよう junction にする（他の OS では無視される）
+    symlinkSync(resolve(repoRoot, "node_modules"), "node_modules", "junction");
+    mkdirSync("packages/app", { recursive: true });
+    process.chdir("packages/app");
+
+    await init();
+
+    expect(existsSync("Bakefile.d.ts")).toBe(true);
+    expect(existsSync(".overbake")).toBe(false);
+  });
 });

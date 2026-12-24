@@ -18,9 +18,14 @@ export const BAKEFILE_DTS_TEMPLATE = `// Bakefile.d.ts — Overbake が globalTh
 // Bakefile.ts の triple-slash reference によって TS Language Server に読み込まれる
 
 // Bakefile.ts は tsconfig.json の include 外にあり、エディタでは bun の型が
-// 自動では入らない inferred project として扱われる。この参照が自ファイルの位置を
-// 起点に @types/bun を解決し、Bakefile.ts での Bun.* 補完を成立させる。
+// 自動では入らない inferred project として扱われる。そのためここで明示的に参照する。
+// プロジェクトに @types/bun があればそれを使い、なければ bake init / bake init --type が
+// 書き出す同梱の型を使う。片方しかないのが普通なので、見つからないエラーは無視する。
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+// @ts-ignore
 /// <reference types="bun" />
+// @ts-ignore
+/// <reference path="./.overbake/types/bun.d.ts" />
 
 /** task() が返すハンドル。runEach / task.each / task.cron / task.service に渡せる。 */
 interface Task {
